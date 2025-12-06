@@ -32,6 +32,7 @@ struct { char mask; int bits_stored; } utf8Mapping[]= {
 };
 
 static int enableResizable = 1, viewOnly, listenLoop, buttonMask;
+static int bpp = 32;
 static rfbClient* cl;
 static int s_argc;
 static char** s_argv;
@@ -56,13 +57,16 @@ static rfbBool resize(rfbClient* client) {
 	/* XRGB8888 (no alpha channel) as the framebuffer pixels carry no alpha
            and SDL3 defaults alpha-format textures to SDL_BLENDMODE_BLEND which
            would render alpha=0 pixels black. */
-	SDL_PixelFormat surfaceFormat = (depth == 16) ? SDL_PIXELFORMAT_RGB565 : SDL_PIXELFORMAT_XRGB8888;
+	SDL_PixelFormat surfaceFormat = SDL_PIXELFORMAT_XRGB8888;
+	if (depth == 8)
+		surfaceFormat = SDL_PIXELFORMAT_RGB332;
+	else if (depth == 16)
+		surfaceFormat = SDL_PIXELFORMAT_RGB565;
 	SDL_Surface* sdl=SDL_CreateSurface(width, height, surfaceFormat);
 	if(!sdl)
 	    rfbClientErr("resize: error creating surface: %s\n", SDL_GetError());
 
 	rfbClientSetClientData(client, SDL_Init, sdl);
-	client->width = sdl->pitch / (depth / 8);
 	client->frameBuffer=sdl->pixels;
 
 	const SDL_PixelFormatDetails* sdlFormat=SDL_GetPixelFormatDetails(sdl->format);
@@ -101,7 +105,7 @@ static rfbBool resize(rfbClient* client) {
 	if(sdlTexture)
 	    SDL_DestroyTexture(sdlTexture);
 	sdlTexture = SDL_CreateTexture(sdlRenderer,
-				       SDL_PIXELFORMAT_XRGB8888,
+				       sdl->format,
 				       SDL_TEXTUREACCESS_STREAMING,
 				       width, height);
 	if(!sdlTexture)
@@ -225,7 +229,9 @@ static void finished_update(rfbClient* cl) {
 	updatedRectValid = FALSE;
 	sdl = rfbClientGetClientData(cl, SDL_Init);
 	/* update texture from surface->pixels */
- 	if(!SDL_UpdateTexture(sdlTexture, &updatedRect, sdl->pixels + updatedRect.y*sdl->pitch + updatedRect.x*4, sdl->pitch))
+	int bytes_per_pixel = SDL_BYTESPERPIXEL(sdl->format);
+	int pitch = cl->width * bytes_per_pixel;
+	if(!SDL_UpdateTexture(sdlTexture, &updatedRect, sdl->pixels + updatedRect.y*pitch + updatedRect.x*bytes_per_pixel, pitch))
 	    rfbClientErr("update: failed to update texture: %s\n", SDL_GetError());
 	/* copy texture to renderer and show */
 	if(!SDL_RenderClear(sdlRenderer))
@@ -730,6 +736,12 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 			argv[i] = "-listennofork";
                         ++j;
 		}
+		else if (!strcmp(argv[i], "-8"))
+                        bpp = 8;
+		else if (!strcmp(argv[i], "-16"))
+                        bpp = 16;
+		else if (!strcmp(argv[i], "-32"))
+                        bpp = 32;
 		else {
 			if (i != j)
 				argv[j] = argv[i];
@@ -753,8 +765,12 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 	if(!cl) {
 		/* initial connect, or in listen mode: wait for the next
 		   incoming connection */
-		/* 16-bit: cl=rfbGetClient(5,3,2); */
-		cl = rfbGetClient(8,3,4);
+		if (bpp == 8)
+			cl = rfbGetClient(2,3,1);
+		else if (bpp == 16)
+			cl = rfbGetClient(5,3,2);
+		else
+			cl = rfbGetClient(8,3,4);
 		cl->MallocFrameBuffer=resize;
 		cl->canHandleNewFBSize = TRUE;
 		cl->GotFrameBufferUpdate=update;
