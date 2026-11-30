@@ -45,7 +45,8 @@ rfbSendRectEncodingHextile(rfbClientPtr cl,
 {
     rfbFramebufferUpdateRectHeader rect;
     
-    if (cl->ublen + sz_rfbFramebufferUpdateRectHeader > UPDATE_BUF_SIZE) {
+    if (cl->ublen + sz_rfbFramebufferUpdateRectHeader +
+        (cl->screen->ultradsm ? sz_rfbZRLEHeader : 0) > UPDATE_BUF_SIZE) {
         if (!rfbSendUpdateBuf(cl))
             return FALSE;
     }
