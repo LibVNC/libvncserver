@@ -1069,6 +1069,7 @@ rfbWriteExact(rfbClientPtr cl,
     struct timeval tv;
     int totalTimeWaited = 0;
     const int timeout = (cl->screen && cl->screen->maxClientWait) ? cl->screen->maxClientWait : rfbMaxClientWait;
+    const int ultradsm = cl->screen && cl->screen->ultradsm;
 
 #undef DEBUG_WRITE_EXACT
 #ifdef DEBUG_WRITE_EXACT
@@ -1104,7 +1105,7 @@ rfbWriteExact(rfbClientPtr cl,
 
     LOCK(cl->outputMutex);
 
-    if (cl->screen->ultradsm && currentMsg >= 0) {
+    if (ultradsm && currentMsg >= 0) {
         int msg = currentMsg;
         currentMsg = -1;
         if (dsm_debug_enabled()) {
@@ -1112,7 +1113,7 @@ rfbWriteExact(rfbClientPtr cl,
                    msg, (int)(unsigned char)buf[0], (int)sock, len);
         }
         rfbWriteToSocket(cl, buf, 1);
-    } else if (cl->screen->ultradsm && dsm_debug_enabled()) {
+    } else if (ultradsm && dsm_debug_enabled()) {
         rfbLog("DSM: no prefix sock=%d type=%d len=%d\n",
                (int)sock, (int)(unsigned char)buf[0], len);
     }
