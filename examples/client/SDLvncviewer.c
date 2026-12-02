@@ -615,6 +615,10 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 	atexit(SDL_Quit);
 	signal(SIGINT, exit);
 
+	/* keep the main loop on requestAnimationFrame on Emscripten: without
+	   this hint, the GL swap-interval code switches it to a fixed timeout */
+	SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "0");
+
 	s_argc = argc;
 	s_argv = argv;
 	return SDL_APP_CONTINUE;
