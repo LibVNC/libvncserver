@@ -4,6 +4,7 @@
  */
 
 #include <SDL3/SDL.h>
+#define SDL_MAIN_USE_CALLBACKS
 #include <SDL3/SDL_main.h>
 #include <signal.h>
 #include <time.h>
@@ -28,6 +29,9 @@ struct { char mask; int bits_stored; } utf8Mapping[]= {
 };
 
 static int enableResizable = 1, viewOnly, listenLoop, buttonMask;
+static rfbClient* cl;
+static int s_argc;
+static char** s_argv;
 int sdlFlags;
 SDL_Texture *sdlTexture;
 SDL_Renderer *sdlRenderer;
@@ -580,10 +584,8 @@ static rfbBool get_x509_cert_mismatch_decision(rfbClient *client,
 }
 
 
-int main(int argc,char** argv) {
-	rfbClient* cl;
+SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 	int i, j;
-	SDL_Event e;
 
 #ifdef LOG_TO_FILE
 	rfbClientLog=rfbClientErr=log_to_file;
@@ -613,57 +615,67 @@ int main(int argc,char** argv) {
 	atexit(SDL_Quit);
 	signal(SIGINT, exit);
 
-	do {
-	  /* 16-bit: cl=rfbGetClient(5,3,2); */
-	  cl=rfbGetClient(8,3,4);
-	  cl->MallocFrameBuffer=resize;
-	  cl->canHandleNewFBSize = TRUE;
-	  cl->GotFrameBufferUpdate=update;
-	  cl->HandleKeyboardLedState=kbd_leds;
-	  cl->HandleTextChat=text_chat;
-	  /* two different cut text handlers here for demo purposes, you
-	     might as well use the same callback for both if it doesn't
-	     matter for your application */
-	  cl->GotXCutText = got_selection_latin1;
-	  cl->GotXCutTextUTF8 = got_selection_utf8;
-	  cl->GetCredential = get_credential;
-          cl->GetX509CertFingerprintMismatchDecision = get_x509_cert_mismatch_decision;
-	  cl->listenPort = LISTEN_PORT_OFFSET;
-	  cl->listen6Port = LISTEN_PORT_OFFSET;
-	  if(!rfbInitClient(cl,&argc,argv))
-	    {
-	      cl = NULL; /* rfbInitClient has already freed the client struct */
-	      cleanup(cl);
-	      break;
-	    }
-
-	  while(1) {
-	    if(SDL_PollEvent(&e)) {
-	      /*
-		handleSDLEvent() return 0 if user requested window close.
-		In this case, handleSDLEvent() will have called cleanup().
-	      */
-	      if(!handleSDLEvent(cl, &e))
-		break;
-	    }
-	    else {
-	      i=WaitForMessage(cl,500);
-	      if(i<0)
-		{
-		  cleanup(cl);
-		  break;
-		}
-	      if(i)
-		if(!HandleRFBServerMessage(cl))
-		  {
-		    cleanup(cl);
-		    break;
-		  }
-	    }
-	  }
-	}
-	while(listenLoop);
-
-	return 0;
+	s_argc = argc;
+	s_argv = argv;
+	return SDL_APP_CONTINUE;
 }
 
+SDL_AppResult SDL_AppIterate(void* appstate) {
+	int i;
+
+	if(!cl) {
+		/* initial connect, or in listen mode: wait for the next
+		   incoming connection */
+		/* 16-bit: cl=rfbGetClient(5,3,2); */
+		cl = rfbGetClient(8,3,4);
+		cl->MallocFrameBuffer=resize;
+		cl->canHandleNewFBSize = TRUE;
+		cl->GotFrameBufferUpdate=update;
+		cl->HandleKeyboardLedState=kbd_leds;
+		cl->HandleTextChat=text_chat;
+		/* two different cut text handlers here for demo purposes, you
+		   might as well use the same callback for both if it doesn't
+		   matter for your application */
+		cl->GotXCutText = got_selection_latin1;
+		cl->GotXCutTextUTF8 = got_selection_utf8;
+		cl->GetCredential = get_credential;
+		cl->GetX509CertFingerprintMismatchDecision = get_x509_cert_mismatch_decision;
+		cl->listenPort = LISTEN_PORT_OFFSET;
+		cl->listen6Port = LISTEN_PORT_OFFSET;
+		if(!rfbInitClient(cl,&s_argc,s_argv))
+		  {
+		    /* rfbInitClient has already freed the client struct */
+		    cleanup(NULL);
+		    cl = NULL;
+		    return listenLoop ? SDL_APP_CONTINUE : SDL_APP_FAILURE;
+		  }
+		return SDL_APP_CONTINUE;
+	}
+
+	i = WaitForMessage(cl, 500);
+	if(i < 0 || (i && !HandleRFBServerMessage(cl))) {
+		cleanup(cl);
+		cl = NULL;
+		return listenLoop ? SDL_APP_CONTINUE : SDL_APP_SUCCESS;
+	}
+	return SDL_APP_CONTINUE;
+}
+
+SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* e) {
+	if(!cl)
+		return SDL_APP_CONTINUE;
+	/*
+	  handleSDLEvent() returns 0 if user requested window close.
+	  In this case, handleSDLEvent() will have called cleanup().
+	*/
+	if(!handleSDLEvent(cl, e)) {
+		cl = NULL;
+		return SDL_APP_SUCCESS;
+	}
+	return SDL_APP_CONTINUE;
+}
+
+void SDL_AppQuit(void* appstate, SDL_AppResult result) {
+	cleanup(cl);
+	cl = NULL;
+}
