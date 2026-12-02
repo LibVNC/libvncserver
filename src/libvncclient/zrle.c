@@ -278,8 +278,14 @@ static int HandleZRLETile(rfbClient* client,
 				for(i=x; i<x+w; i++,buffer+=REALBPP/8)
 					((CARDBPP*)client->frameBuffer)[j+i] = UncompressCPixel(buffer);
 #else
+                        size_t required = (size_t)w * (size_t)h * (REALBPP / 8);
+                        if (required > buffer_length - 1) {
+                                rfbClientLog("expected %zu bytes, got only %zu (%dx%d)\n",
+                                             required, buffer_length, w, h);
+                                return -3;
+                        }
 			client->GotBitmap(client, buffer, x, y, w, h);
-			buffer+=w*h*REALBPP/8;
+                        buffer += required;
 #endif
 		}
 		else if( type == 1 ) /* solid */
