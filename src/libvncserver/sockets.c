@@ -108,7 +108,6 @@ rfbHasPendingOnSocket(rfbClientPtr cl);
 static rfbBool
 rfbNewConnectionFromSock(rfbScreenInfoPtr rfbScreen, rfbSocket sock)
 {
-    const int one = 1;
 #ifdef LIBVNCSERVER_IPv6
     struct sockaddr_storage addr;
 #else
@@ -124,10 +123,8 @@ rfbNewConnectionFromSock(rfbScreenInfoPtr rfbScreen, rfbSocket sock)
       return FALSE;
     }
 
-    if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
-		   (const char *)&one, sizeof(one)) < 0) {
+    if (sock_set_tcp_nodelay(sock))
       rfbLogPerror("rfbCheckFds: setsockopt failed: can't set TCP_NODELAY flag, non TCP socket?");
-    }
 
 #ifdef USE_LIBWRAP
     if(!hosts_ctl("vnc",STRING_UNKNOWN,inet_ntoa(addr.sin_addr),
@@ -196,15 +193,11 @@ rfbInitSockets(rfbScreenInfoPtr rfbScreen)
 #endif
 
     if (rfbScreen->inetdSock != RFB_INVALID_SOCKET) {
-	const int one = 1;
-
         if(!rfbSetNonBlocking(rfbScreen->inetdSock))
 	    return;
 
-	if (setsockopt(rfbScreen->inetdSock, IPPROTO_TCP, TCP_NODELAY,
-		       (const char *)&one, sizeof(one)) < 0) {
+	if (sock_set_tcp_nodelay(rfbScreen->inetdSock))
 	    rfbLogPerror("setsockopt failed: can't set TCP_NODELAY flag, non TCP socket?");
-	}
 
     	FD_ZERO(&(rfbScreen->allFds));
     	FD_SET(rfbScreen->inetdSock, &(rfbScreen->allFds));
@@ -754,7 +747,6 @@ rfbConnect(rfbScreenInfoPtr rfbScreen,
            int port)
 {
     rfbSocket sock;
-    int one = 1;
 
     rfbLog("Making connection to client on host %s port %d\n",
 	   host,port);
@@ -769,10 +761,8 @@ rfbConnect(rfbScreenInfoPtr rfbScreen,
 	return RFB_INVALID_SOCKET;
     }
 
-    if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
-		   (const char *)&one, sizeof(one)) < 0) {
+    if (sock_set_tcp_nodelay(sock))
 	rfbLogPerror("setsockopt failed: can't set TCP_NODELAY flag, non TCP socket?");
-    }
 
     /* AddEnabledDevice(sock); */
     FD_SET(sock, &rfbScreen->allFds);
