@@ -281,7 +281,7 @@ static int HandleZRLETile(rfbClient* client,
                         size_t required = (size_t)w * (size_t)h * (REALBPP / 8);
                         if (required > buffer_length - 1) {
                                 rfbClientLog("expected %zu bytes, got only %zu (%dx%d)\n",
-                                             required, buffer_length, w, h);
+                 required, buffer_length - 1, w, h);
                                 return -3;
                         }
 			client->GotBitmap(client, buffer, x, y, w, h);
