@@ -8,6 +8,9 @@
 #include <SDL3/SDL_main.h>
 #include <signal.h>
 #include <time.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#endif
 #include <rfb/rfbclient.h>
 
 struct { int sdl; int rfb; } buttonMapping[]={
@@ -478,6 +481,79 @@ static int hex_to_bytes(const char *hex_str, unsigned char *bytes, size_t max_by
     return byte_index;
 }
 
+#ifdef __EMSCRIPTEN__
+/* DOM credential dialog; submit calls back into em_cred_submit() below.
+   Real <input type=password> so it is masked. */
+static char em_cred_user[RFB_BUF_SIZE];
+static char em_cred_pass[RFB_BUF_SIZE];
+static volatile int em_cred_done;
+static volatile int em_cred_ok;
+
+EMSCRIPTEN_KEEPALIVE
+void em_cred_submit(int ok, const char* user, const char* pass) {
+	snprintf(em_cred_user, sizeof(em_cred_user), "%s", user ? user : "");
+	snprintf(em_cred_pass, sizeof(em_cred_pass), "%s", pass ? pass : "");
+	em_cred_ok = ok;
+	em_cred_done = 1;
+}
+
+/* the html shell provides Module.credDialog(need_user), which owns the dialog
+   UI and calls em_submit_str() on submit; need_user=0 hides the user field */
+EM_JS(void, em_cred_dialog, (int need_user), {
+	if (!Module['credDialog'])
+		abort('SDLvncviewer.html shell must provide Module.credDialog');
+	Module['credDialog'](need_user);
+});
+
+/* show the credential dialog and park until the shell submits (ASYNCIFY
+   lets emscripten_sleep yield to the browser); returns 1 on submit */
+static int em_ask_cred(int need_user) {
+	em_cred_done = 0;
+	em_cred_dialog(need_user);
+	while (!em_cred_done)
+		emscripten_sleep(50);
+	return em_cred_ok;
+}
+
+EM_JS(void, em_alert, (const char* msg), {
+	window.alert(UTF8ToString(msg));
+});
+
+/* single-line text input (for non-secret values like the expected fingerprint) */
+EM_JS(char*, em_prompt, (const char* msg), {
+	var s = window.prompt(UTF8ToString(msg));
+	return stringToNewUTF8(s === null ? "" : s);
+});
+
+EM_JS(int, em_confirm, (const char* msg), {
+	return window.confirm(UTF8ToString(msg)) ? 1 : 0;
+});
+
+#endif
+
+/* classic VNC auth (security type 2) goes through GetPassword, not
+   GetCredential */
+static char* get_password(rfbClient* cl) {
+#ifdef __EMSCRIPTEN__
+	/* under Emscripten the default ReadPassword would pop a bare
+	   window.prompt via stdin — route through the shell's dialog */
+	if (!em_ask_cred(0))
+		return NULL;
+	return strdup(em_cred_pass);
+#else
+	char* p = calloc(1, RFB_BUF_SIZE);
+	if (!p)
+		return NULL;
+	fprintf(stderr, "Password: ");
+	fflush(stderr);
+	if (!fgets(p, RFB_BUF_SIZE, stdin)) {
+		free(p);
+		return NULL;
+	}
+	p[strcspn(p, "\n")] = 0;
+	return p;
+#endif
+}
 
 static rfbCredential* get_credential(rfbClient* cl, int credentialType){
     rfbCredential *c = calloc(1, sizeof(rfbCredential));
@@ -496,6 +572,16 @@ static rfbCredential* get_credential(rfbClient* cl, int credentialType){
         }
 
         rfbClientLog("username and password required for authentication!\n");
+#ifdef __EMSCRIPTEN__
+        if (!em_ask_cred(1)) {
+            free(c->userCredential.username);
+            free(c->userCredential.password);
+            free(c);
+            return NULL;
+        }
+        snprintf(c->userCredential.username, RFB_BUF_SIZE, "%s", em_cred_user);
+        snprintf(c->userCredential.password, RFB_BUF_SIZE, "%s", em_cred_pass);
+#else
         printf("user: ");
         fgets(c->userCredential.username, RFB_BUF_SIZE, stdin);
         printf("pass: ");
@@ -504,6 +590,7 @@ static rfbCredential* get_credential(rfbClient* cl, int credentialType){
         /* remove trailing newlines */
         c->userCredential.username[strcspn(c->userCredential.username, "\n")] = 0;
         c->userCredential.password[strcspn(c->userCredential.password, "\n")] = 0;
+#endif
 
         return c;
     }
@@ -519,11 +606,18 @@ static rfbCredential* get_credential(rfbClient* cl, int credentialType){
             return NULL;
         }
 
-        printf("Expected SHA256 fingerprint of the server: ");
         char buf[RFB_BUF_SIZE];
+        const char* fingerprint_prompt = "Expected SHA256 fingerprint of the server: ";
+#ifdef __EMSCRIPTEN__
+        char* fp = em_prompt(fingerprint_prompt);
+        snprintf(buf, sizeof(buf), "%s", fp ? fp : "");
+        free(fp);
+#else
+        printf("%s", fingerprint_prompt);
         fgets(buf, RFB_BUF_SIZE, stdin);
         /* remove trailing newline */
         buf[strcspn(buf, "\n")] = 0;
+#endif
         // is a colon-separated hex string
         if (hex_to_bytes(buf, c->x509Credential.x509ExpectedFingerprint, 32) != 32) {
             fprintf(stderr, "Given SHA256 fingerprint has wrong length, not setting expected SHA256 fingerprint\n");
@@ -562,8 +656,21 @@ static rfbBool get_x509_cert_mismatch_decision(rfbClient *client,
                                                const uint8_t *remote_cert_sha256_fingerprint,
                                                size_t remote_cert_sha256_fingerprint_len) {
     char buf[RFB_BUF_SIZE];
+    const char* mismatch_hdr = "Could not validate server certificate by system CA or known fingerprint — review details and accept?\n";
 
-    printf("Could not validate server certificate by system CA or known fingerprint — review details and accept?\n");
+#ifdef __EMSCRIPTEN__
+    char msg[RFB_BUF_SIZE * 2];
+    char fp[RFB_BUF_SIZE];
+    char from[RFB_BUF_SIZE], until[RFB_BUF_SIZE];
+    bytes_to_colon_hex(remote_cert_sha256_fingerprint, remote_cert_sha256_fingerprint_len, fp, sizeof(fp));
+    strftime(from, sizeof(from), "%Y-%m-%d %H:%M:%S UTC", gmtime(&remote_cert_valid_from));
+    strftime(until, sizeof(until), "%Y-%m-%d %H:%M:%S UTC", gmtime(&remote_cert_valid_until));
+    snprintf(msg, sizeof(msg),
+             "%sSubject: %s\nValid From: %s\nValid Until: %s\nSHA-256 Fingerprint: %s\nTrust?",
+             mismatch_hdr, remote_cert_subject, from, until, fp);
+    return em_confirm(msg);
+#else
+    printf("%s", mismatch_hdr);
     printf("Subject: %s\n", remote_cert_subject);
 
     strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M:%S UTC", gmtime(&remote_cert_valid_from));
@@ -581,6 +688,7 @@ static rfbBool get_x509_cert_mismatch_decision(rfbClient *client,
     char answer[RFB_BUF_SIZE];
     fgets(answer, RFB_BUF_SIZE, stdin);
     return answer[0] == 'y';
+#endif
 }
 
 
@@ -642,6 +750,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 		   matter for your application */
 		cl->GotXCutText = got_selection_latin1;
 		cl->GotXCutTextUTF8 = got_selection_utf8;
+		cl->GetPassword = get_password;
 		cl->GetCredential = get_credential;
 		cl->GetX509CertFingerprintMismatchDecision = get_x509_cert_mismatch_decision;
 		cl->listenPort = LISTEN_PORT_OFFSET;
@@ -651,6 +760,9 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 		    /* rfbInitClient has already freed the client struct */
 		    cleanup(NULL);
 		    cl = NULL;
+#ifdef __EMSCRIPTEN__
+		    em_alert("Connection failed");
+#endif
 		    return listenLoop ? SDL_APP_CONTINUE : SDL_APP_FAILURE;
 		  }
 		return SDL_APP_CONTINUE;

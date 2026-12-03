@@ -1,0 +1,56 @@
+<!doctype html>
+<html>
+<head>
+<style>
+  html, body { margin: 0; height: 100%; }
+  /* canvas fills the viewport; SDL (window resizable) scales the framebuffer to it */
+  #canvas { width: 100vw; height: 100vh; display: block; }
+</style>
+</head>
+<body>
+<canvas id="canvas" oncontextmenu="event.preventDefault()"></canvas>
+<script type="module">
+import createModule from './SDLvncviewer.js';
+
+// connect target via query params: SDLvncviewer.html?host=example.com&port=5900
+const params = new URLSearchParams(location.search);
+const host = params.get('host') || 'localhost';
+const port = params.get('port') || '5900';
+
+// credential dialog shown by the viewer when the server asks for credentials;
+// needUser=0 hides the user field (classic VNC auth is password-only).
+// Must call mod._em_cred_submit(ok, userPtr, passPtr) on submit (pointers via mod.stringToNewUTF8).
+function credDialog(mod, needUser) {
+  const old = document.getElementById('em-cred-dialog');
+  if (old) old.remove();
+  const div = document.createElement('div');
+  div.id = 'em-cred-dialog';
+  div.style.cssText = 'position:fixed;inset:0;display:flex;align-items:center;justify-content:center;background:rgba(0,0,0,.5);z-index:1000';
+  div.innerHTML = '<form style="background:#fff;padding:1em;display:flex;flex-direction:column;gap:.5em">' +
+    (needUser ? '<label>User <input id="em-cred-user" type="text"></label>' : '') +
+    '<label>Password <input id="em-cred-pass" type="password"></label>' +
+    '<button type="submit">Log in</button></form>';
+  div.querySelector('form').addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const u = div.querySelector('#em-cred-user');
+    const up = mod.stringToNewUTF8(u ? u.value : '');
+    const pp = mod.stringToNewUTF8(div.querySelector('#em-cred-pass').value);
+    div.remove();
+    mod._em_cred_submit(1, up, pp);
+    mod._free(up); mod._free(pp);
+  });
+  document.body.appendChild(div);
+  (div.querySelector('#em-cred-user') || div.querySelector('#em-cred-pass')).focus();
+}
+
+const mod = await createModule({
+  websocket: { url: `ws://${host}:${port}` },  // sockfs shim: C connect() -> this WS endpoint (subprotocol 'binary')
+  arguments: [host],                             // argv for rfbInitClient
+  requestFullscreen: function() {},              // predefine: SDL3 assigns this on Module at runtime
+  credDialog: (needUser) => credDialog(mod, needUser),  // credential dialog hook called by the viewer
+  print: console.log,
+  printErr: console.warn
+});
+</script>
+</body>
+</html>

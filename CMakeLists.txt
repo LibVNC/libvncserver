@@ -663,6 +663,19 @@ if(WITH_EXAMPLES)
       set_target_properties(client_examples_${e} PROPERTIES OUTPUT_NAME ${e})
       set_target_properties(client_examples_${e} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/client)
       target_link_libraries(client_examples_${e} vncclient ${CMAKE_THREAD_LIBS_INIT} ${SDL3_LIBRARIES} ${GTK2_LIBRARIES} ${FFMPEG_LIBRARIES} ${LIBSSHTUNNEL_LIBRARY})
+      if(EMSCRIPTEN AND ${e} STREQUAL "SDLvncviewer")
+        # refresh the html shell on every build
+        add_custom_command(TARGET client_examples_${e} POST_BUILD
+          COMMAND ${CMAKE_COMMAND} -E copy
+            ${CMAKE_CURRENT_SOURCE_DIR}/examples/client/SDLvncviewer.html
+            $<TARGET_FILE_DIR:client_examples_${e}>/SDLvncviewer.html)
+        # target-scoped so configure-time probes don't pull in the ports;
+        # the html shell marshals credential strings into wasm memory
+        target_link_options(client_examples_${e} PRIVATE
+          -sUSE_SDL=3 -sUSE_ZLIB=1 -sUSE_LIBJPEG=1 -sUSE_LIBPNG=1
+          -sASYNCIFY=1 -sALLOW_MEMORY_GROWTH=1 -sMODULARIZE=1 -sEXPORT_ES6=1 -sENVIRONMENT=web
+          -sEXPORTED_RUNTIME_METHODS=stringToNewUTF8 -sEXPORTED_FUNCTIONS=_main,_free)
+      endif()
     endforeach(e ${LIBVNCCLIENT_EXAMPLES})
   endif(WITH_LIBVNCCLIENT)
 

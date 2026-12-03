@@ -133,6 +133,22 @@ on your Linux build machine via `locate libwinpthread-1.dll`.
 	cmake -DCMAKE_TOOLCHAIN_FILE=../cmake/Toolchain-cross-mingw32-linux.cmake ..
 	cmake --build .
 
+Building the SDLvncviewer example for the browser (Emscripten)
+--------------------------------------------------------------
+
+With an [emsdk](https://emscripten.org) environment active:
+
+    embuilder build zlib libpng libjpeg sdl3   # before configure: fills the cache sysroot
+    emcmake cmake -S . -B build-wasm -DWITH_LIBVNCSERVER=OFF -DBUILD_SHARED_LIBS=OFF -DWITH_THREADS=OFF -DWITH_TESTS=OFF
+    cmake --build build-wasm --target client_examples_SDLvncviewer
+
+Then serve and open `build-wasm/examples/client/SDLvncviewer.html`, e.g.:
+
+    emrun --port 8000 build-wasm/examples/client/SDLvncviewer.html
+
+The viewer connects over a WebSocket; pass the target as query params,
+e.g. `SDLvncviewer.html?host=localhost&port=5900`.
+
 Cutting a Release
 -----------------
 
