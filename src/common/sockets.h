@@ -77,6 +77,13 @@ rfbBool sock_set_nonblocking(rfbSocket sock, rfbBool non_blocking, void (*log)(c
 
 
 /*
+   Set TCP_NODELAY on a socket.
+   Returns 0 on success, the errno value on failure.
+ */
+int sock_set_tcp_nodelay(rfbSocket sock);
+
+
+/*
    Wait for a socket to become connected.
    Returns TRUE if socket connected in time, FALSE if otherwise.
 */

@@ -51,6 +51,19 @@ rfbBool sock_set_nonblocking(rfbSocket sock, rfbBool non_blocking, void (*log)(c
 }
 
 
+int sock_set_tcp_nodelay(rfbSocket sock)
+{
+  int one = 1;
+  if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY, (const char *)&one, sizeof(one)) < 0) {
+#ifdef WIN32
+    errno = WSAGetLastError();
+#endif
+    return errno;
+  }
+  return 0;
+}
+
+
 rfbBool sock_wait_for_connected(int socket, unsigned int timeout_seconds)
 {
   fd_set writefds;
