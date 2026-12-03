@@ -296,7 +296,6 @@ ConnectClientToTcpAddrWithTimeout(unsigned int host, int port, unsigned int time
 {
   rfbSocket sock;
   struct sockaddr_in addr;
-  int one = 1;
 
   addr.sin_family = AF_INET;
   addr.sin_port = htons(port);
@@ -325,8 +324,11 @@ ConnectClientToTcpAddrWithTimeout(unsigned int host, int port, unsigned int time
     }
   }
 
-  if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
-		 (char *)&one, sizeof(one)) < 0) {
+  int sockopt_err = sock_set_tcp_nodelay(sock);
+  if (sockopt_err == ENOPROTOOPT) {
+    /* not fatal: some socket backends (e.g. emscripten sockfs) don't support it */
+    rfbClientLog("ConnectToTcpAddr: TCP_NODELAY unsupported, continuing anyway\n");
+  } else if (sockopt_err != 0) {
     rfbClientErr("ConnectToTcpAddr: setsockopt\n");
     rfbCloseSocket(sock);
     return RFB_INVALID_SOCKET;
@@ -354,7 +356,6 @@ ConnectClientToTcpAddr6WithTimeout(const char *hostname, int port, unsigned int 
   int n;
   struct addrinfo hints, *res, *ressave;
   char port_s[10];
-  int one = 1;
 
   snprintf(port_s, 10, "%d", port);
   memset(&hints, 0, sizeof(struct addrinfo));
@@ -400,8 +401,11 @@ ConnectClientToTcpAddr6WithTimeout(const char *hostname, int port, unsigned int 
     return RFB_INVALID_SOCKET;
   }
 
-  if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
-		 (char *)&one, sizeof(one)) < 0) {
+  int sockopt_err = sock_set_tcp_nodelay(sock);
+  if (sockopt_err == ENOPROTOOPT) {
+    /* not fatal: some socket backends (e.g. emscripten sockfs) don't support it */
+    rfbClientLog("ConnectToTcpAddr: TCP_NODELAY unsupported, continuing anyway\n");
+  } else if (sockopt_err != 0) {
     rfbClientErr("ConnectToTcpAddr: setsockopt\n");
     rfbCloseSocket(sock);
     return RFB_INVALID_SOCKET;
@@ -631,7 +635,6 @@ AcceptTcpConnection(rfbSocket listenSock)
   rfbSocket sock;
   struct sockaddr_in addr;
   socklen_t addrlen = sizeof(addr);
-  int one = 1;
 
   sock = accept(listenSock, (struct sockaddr *) &addr, &addrlen);
   if (sock == RFB_INVALID_SOCKET) {
@@ -639,8 +642,11 @@ AcceptTcpConnection(rfbSocket listenSock)
     return RFB_INVALID_SOCKET;
   }
 
-  if (setsockopt(sock, IPPROTO_TCP, TCP_NODELAY,
-		 (char *)&one, sizeof(one)) < 0) {
+  int sockopt_err = sock_set_tcp_nodelay(sock);
+  if (sockopt_err == ENOPROTOOPT) {
+    /* not fatal: some socket backends (e.g. emscripten sockfs) don't support it */
+    rfbClientLog("AcceptTcpConnection: TCP_NODELAY unsupported, continuing anyway\n");
+  } else if (sockopt_err != 0) {
     rfbClientErr("AcceptTcpConnection: setsockopt\n");
     rfbCloseSocket(sock);
     return RFB_INVALID_SOCKET;
