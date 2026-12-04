@@ -2,6 +2,12 @@ cmake_minimum_required(VERSION 3.10)
 
 set(PROJECT_LANGUAGES C)
 
+# let a parent project preset the options below with normal variables
+# (the policy is unknown to CMake < 3.13)
+if(POLICY CMP0077)
+  cmake_policy(SET CMP0077 NEW)
+endif()
+
 if(DEFINED CMAKE_CXX_COMPILER)
   set(CMAKE_CXX_STANDARD 17)
   list(APPEND PROJECT_LANGUAGES CXX)
