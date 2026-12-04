@@ -575,6 +575,11 @@ void rfbClientCleanup(rfbClient* client) {
 
   FreeTLS(client);
 
+  /* before the client data is freed: custom socket ops usually keep their
+     transport state there (rfbClientGetClientData()) */
+  if (client->sock != RFB_INVALID_SOCKET)
+    client->sockOps->close(client);
+
   while (client->clientData) {
     rfbClientData* next = client->clientData->next;
     free(client->clientData);
@@ -583,8 +588,6 @@ void rfbClientCleanup(rfbClient* client) {
 
   free(client->vncRec);
 
-  if (client->sock != RFB_INVALID_SOCKET)
-    client->sockOps->close(client);
   if (client->listenSock != RFB_INVALID_SOCKET)
     rfbCloseSocket(client->listenSock);
   if (client->listen6Sock != RFB_INVALID_SOCKET)
