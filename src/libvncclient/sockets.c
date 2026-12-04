@@ -45,6 +45,8 @@ void PrintInHex(char *buf, int len);
 
 rfbBool errorMessageOnReadFailure = TRUE;
 
+static int WaitForSocket(rfbClient* client, unsigned int usecs);
+
 /*
  * ReadFromRFBServer is called whenever we want to read some data from the RFB
  * server.  It is non-trivial for two reasons:
@@ -156,7 +158,7 @@ ReadFromRFBServer(rfbClient* client, char *out, unsigned int n)
 	    /* TODO:
 	       ProcessXtEvents();
 	    */
-	    WaitForMessage(client, USECS_WAIT_PER_RETRY);
+	    WaitForSocket(client, USECS_WAIT_PER_RETRY);
 	    i = 0;
 	  } else {
 	    rfbClientErr("read (%d: %s)\n",errno,strerror(errno));
@@ -205,7 +207,7 @@ ReadFromRFBServer(rfbClient* client, char *out, unsigned int n)
 	    /* TODO:
 	       ProcessXtEvents();
 	    */
-	    WaitForMessage(client, USECS_WAIT_PER_RETRY);
+	    WaitForSocket(client, USECS_WAIT_PER_RETRY);
 	    i = 0;
 	  } else {
 	    rfbClientErr("read (%s)\n",strerror(errno));
@@ -814,6 +816,24 @@ PrintInHex(char *buf, int len)
   fflush(stderr);
 }
 
+/*
+ * Wait until the transport has data to read. Unlike WaitForMessage(), this
+ * does not look at data already in client->buf: ReadFromRFBServer() calls it
+ * while it is still collecting the rest of a message in there, where
+ * client->buffered > 0 does not mean that the next read can make progress.
+ * Returning at once there would use up the read timeout retries in a busy
+ * loop and fail every message that arrives split across TCP segments.
+ */
+static int WaitForSocket(rfbClient* client, unsigned int usecs)
+{
+  if(client->sock == RFB_INVALID_SOCKET) {
+      errno = EBADF;
+      return -1;
+  }
+
+  return client->sockOps->wait(client, usecs);
+}
+
 int WaitForMessage(rfbClient* client,unsigned int usecs)
 {
   if (client->serverPort==-1)
@@ -825,12 +845,7 @@ int WaitForMessage(rfbClient* client,unsigned int usecs)
     return 1;
   }
 
-  if(client->sock == RFB_INVALID_SOCKET) {
-      errno = EBADF;
-      return -1;
-  }
-
-  return client->sockOps->wait(client, usecs);
+  return WaitForSocket(client, usecs);
 }
 
 /*
