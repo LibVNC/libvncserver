@@ -637,8 +637,12 @@ DecompressJpegRectBPP(rfbClient* client, int x, int y, int w, int h)
     return FALSE;
   }
 
-  if(client->GotJpeg != NULL)
-    return client->GotJpeg(client, compressedData, compressedLen, x, y, w, h);
+  /* custom JPEG handler; if it declines (returns FALSE), fall through to
+     the built-in turbojpeg decode below */
+  if(client->GotJpeg != NULL && client->GotJpeg(client, compressedData, compressedLen, x, y, w, h)) {
+    free(compressedData);
+    return TRUE;
+  }
   
   if (!client->tjhnd) {
     if ((client->tjhnd = tjInitDecompress()) == NULL) {
