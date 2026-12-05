@@ -23,7 +23,11 @@
 #ifdef LIBVNCSERVER_HAVE_LIBZ
 #ifdef LIBVNCSERVER_HAVE_LIBJPEG
 
-#include "turbojpeg.h"
+#ifdef LIBVNCSERVER_HAVE_LIBTURBOJPEG
+#include <turbojpeg.h>
+#else
+#include "turbojpeg_shim.h"
+#endif
 
 /*
  * tight.c - handle ``tight'' encoding.

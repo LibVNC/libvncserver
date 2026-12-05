@@ -37,7 +37,7 @@
 #include <jpeglib.h>
 #include <jerror.h>
 #include <setjmp.h>
-#include "./turbojpeg.h"
+#include "./turbojpeg_shim.h"
 
 #define PAD(v, p) ((v+(p)-1)&(~((p)-1)))
 

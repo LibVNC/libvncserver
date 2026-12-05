@@ -41,7 +41,11 @@
 #ifdef LIBVNCSERVER_HAVE_LIBPNG
 #include <png.h>
 #endif
-#include "turbojpeg.h"
+#ifdef LIBVNCSERVER_HAVE_LIBTURBOJPEG
+#include <turbojpeg.h>
+#else
+#include "turbojpeg_shim.h"
+#endif
 
 
 /* Note: The following constant should not be changed. */

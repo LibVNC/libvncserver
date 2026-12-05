@@ -40,7 +40,11 @@
 #include <rfb/rfbclient.h>
 #include "tls.h"
 #if defined(LIBVNCSERVER_HAVE_LIBZ) && defined(LIBVNCSERVER_HAVE_LIBJPEG)
-#include "turbojpeg.h"
+#ifdef LIBVNCSERVER_HAVE_LIBTURBOJPEG
+#include <turbojpeg.h>
+#else
+#include "turbojpeg_shim.h"
+#endif
 #endif
 
 static void Dummy(rfbClient* client) {
