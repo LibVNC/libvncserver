@@ -202,11 +202,30 @@ static rfbKeySym utf8char2rfbKeySym(const char chr[4]) {
 	return codep;
 }
 
+static SDL_Rect updatedRect;
+static rfbBool updatedRectValid = FALSE;
+
+/* called per rect: only accumulate the pending region */
 static void update(rfbClient* cl,int x,int y,int w,int h) {
-	SDL_Surface *sdl = rfbClientGetClientData(cl, SDL_Init);
-	/* update texture from surface->pixels */
 	SDL_Rect r = {x,y,w,h};
- 	if(!SDL_UpdateTexture(sdlTexture, &r, sdl->pixels + y*sdl->pitch + x*4, sdl->pitch))
+	if (!updatedRectValid) {
+		updatedRect = r;
+		updatedRectValid = TRUE;
+	} else {
+		SDL_GetRectUnion(&r, &updatedRect, &updatedRect);
+	}
+}
+
+/* called once per framebuffer update message: upload the accumulated region
+   to the texture and present */
+static void finished_update(rfbClient* cl) {
+	SDL_Surface *sdl;
+	if (!updatedRectValid)
+		return;
+	updatedRectValid = FALSE;
+	sdl = rfbClientGetClientData(cl, SDL_Init);
+	/* update texture from surface->pixels */
+ 	if(!SDL_UpdateTexture(sdlTexture, &updatedRect, sdl->pixels + updatedRect.y*sdl->pitch + updatedRect.x*4, sdl->pitch))
 	    rfbClientErr("update: failed to update texture: %s\n", SDL_GetError());
 	/* copy texture to renderer and show */
 	if(!SDL_RenderClear(sdlRenderer))
@@ -743,6 +762,7 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 		cl->MallocFrameBuffer=resize;
 		cl->canHandleNewFBSize = TRUE;
 		cl->GotFrameBufferUpdate=update;
+		cl->FinishedFrameBufferUpdate=finished_update;
 		cl->HandleKeyboardLedState=kbd_leds;
 		cl->HandleTextChat=text_chat;
 		/* two different cut text handlers here for demo purposes, you
