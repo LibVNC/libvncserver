@@ -42,7 +42,8 @@ static encoding_t testEncodings[]={
 static const int width=400,height=300;
 static unsigned int statistics[2][NUMBER_OF_ENCODINGS_TO_TEST];
 static unsigned int totalFailed,totalCount;
-static unsigned int countGotUpdate;
+/* which clients have finished an update since the last framebuffer change */
+static rfbBool gotUpdate[NUMBER_OF_ENCODINGS_TO_TEST];
 static MUTEX(statisticsMutex);
 
 static void initStatistics(void) {
@@ -61,7 +62,7 @@ static void updateStatistics(int encodingIndex,rfbBool failed) {
 	}
 	statistics[0][encodingIndex]++;
 	totalCount++;
-	countGotUpdate++;
+	gotUpdate[encodingIndex]=TRUE;
 	UNLOCK(statisticsMutex);
 }
 
@@ -105,7 +106,9 @@ static rfbBool resize(rfbClient* cl) {
 	cl->frameBuffer=malloc(cl->width*cl->height*cl->format.bitsPerPixel/8);
 	if(!cl->frameBuffer)
 		return FALSE;
-	SendFramebufferUpdateRequest(cl,0,0,cl->width,cl->height,FALSE);
+	/* no update request here: rfbInitClient() sends one, and a second one
+	   would bring an extra full update that can arrive after the server
+	   changed the framebuffer */
 	return TRUE;
 }
 
@@ -113,11 +116,14 @@ static THREAD_ROUTINE_RETURN_TYPE clientLoop(void* data);
 
 typedef struct clientData {
 	int encodingIndex;
+	rfbBool gotPixels; /* update carried pixel data, not just pseudo-rects */
 	rfbScreenInfo* server;
 	char display[8];
 } clientData;
 
 static void update(rfbClient* client,int x,int y,int w,int h) {
+	clientData* cd = (clientData*)rfbClientGetClientData(client, clientLoop);
+	cd->gotPixels=TRUE;
 #ifndef VERY_VERBOSE
 
 	static const char progress[]={'|','/','-','\\'};
@@ -126,7 +132,6 @@ static void update(rfbClient* client,int x,int y,int w,int h) {
 	if(++counter>=sizeof(progress)) counter=0;
 	fprintf(stderr,"%c\r",progress[counter]);
 #else
-	clientData* cd = (clientData*)rfbClientGetClientData(client, clientLoop);
 	rfbClientLog("Got update (encoding=%s): (%d,%d)-(%d,%d)\n",
 			testEncodings[cd->encodingIndex].str,
 			x,y,x+w,y+h);
@@ -136,6 +141,11 @@ static void update(rfbClient* client,int x,int y,int w,int h) {
 static void update_finished(rfbClient* client) {
 	clientData* cd = (clientData*)rfbClientGetClientData(client, clientLoop);
         int maxDelta=0;
+
+	/* e.g. an update with only an ExtDesktopSize rect: nothing to compare yet */
+	if(!cd->gotPixels)
+		return;
+	cd->gotPixels=FALSE;
 
 #ifdef LIBVNCSERVER_HAVE_LIBZ
 	if(testEncodings[cd->encodingIndex].id==rfbEncodingZYWRLE)
@@ -217,17 +227,25 @@ static void idle(rfbScreenInfo* server)
 	int c;
 	rfbBool goForward;
 
+	/* only change the framebuffer once every client has caught up */
 	LOCK(statisticsMutex);
 #ifdef ALL_AT_ONCE
-	goForward=(countGotUpdate==NUMBER_OF_ENCODINGS_TO_TEST);
+	goForward=TRUE;
+	for(c=0;c<NUMBER_OF_ENCODINGS_TO_TEST;c++)
+		if(!gotUpdate[c])
+			goForward=FALSE;
 #else
-	goForward=(countGotUpdate==1);
+	/* only one client is connected at a time */
+	goForward=FALSE;
+	for(c=0;c<NUMBER_OF_ENCODINGS_TO_TEST;c++)
+		if(gotUpdate[c])
+			goForward=TRUE;
 #endif
-
+	if(goForward)
+		memset(gotUpdate,0,sizeof(gotUpdate));
 	UNLOCK(statisticsMutex);
 	if(!goForward)
 	  return;
-	countGotUpdate=0;
 
 	LOCK(frameBufferMutex);
 	{
