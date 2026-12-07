@@ -742,10 +742,6 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char** argv) {
 	atexit(SDL_Quit);
 	signal(SIGINT, exit);
 
-	/* keep the main loop on requestAnimationFrame on Emscripten: without
-	   this hint, the GL swap-interval code switches it to a fixed timeout */
-	SDL_SetHint(SDL_HINT_MAIN_CALLBACK_RATE, "0");
-
 	s_argc = argc;
 	s_argv = argv;
 	return SDL_APP_CONTINUE;
@@ -785,6 +781,19 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 #endif
 		    return listenLoop ? SDL_APP_CONTINUE : SDL_APP_FAILURE;
 		  }
+#ifdef __EMSCRIPTEN__
+		/* On Emscripten, SDL_AppIterate() is not a loop but a callback the
+		   browser calls, by default once per display frame via
+		   requestAnimationFrame. That suits apps that render in there, but here
+		   it drives the RFB state machine instead, drawing is only a side
+		   effect of a completed update which the browser shows at its next
+		   paint anyway. So iterate as soon as possible instead.
+                   NB this does not spin: an iteration without data suspends in WaitForMessage().
+                   Set here, after rfbInitClient(), because the main loop only exists once
+                   SDL_AppInit() returned, and creating the renderer in resize() changes the
+                   timing via the GL swap interval. */
+		emscripten_set_main_loop_timing(EM_TIMING_SETIMMEDIATE, 0);
+#endif
 		return SDL_APP_CONTINUE;
 	}
 
