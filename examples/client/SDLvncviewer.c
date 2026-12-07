@@ -788,7 +788,10 @@ SDL_AppResult SDL_AppIterate(void* appstate) {
 		return SDL_APP_CONTINUE;
 	}
 
-	i = WaitForMessage(cl, 500);
+	/* Wait up to 10ms (the timeout is in microseconds). Arriving server
+	   data ends the wait at once. NB that Emscripten rounds select()
+	   timeouts down to whole milliseconds. */
+	i = WaitForMessage(cl, 10000);
 	if(i < 0 || (i && !HandleRFBServerMessage(cl))) {
 		cleanup(cl);
 		cl = NULL;
