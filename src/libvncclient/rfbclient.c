@@ -2103,6 +2103,7 @@ HandleRFBServerMessage(rfbClient* client)
     int linesToRead;
     int bytesPerLine;
     int i;
+    rfbBool requestedNext = FALSE;
 
     if (!ReadFromRFBServer(client, ((char *)&msg.fu) + 1,
 			   sz_rfbFramebufferUpdateMsg - 1))
@@ -2251,6 +2252,18 @@ HandleRFBServerMessage(rfbClient* client)
           rfbClientLog("Connected to Server \"%s\"\n", buffer);
           free(buffer);
           continue;
+      }
+
+      /*
+       * Ask for the next update before decoding the first pixel rect, so the
+       * server's wait for new content and its encoding overlap with our
+       * decoding and the application's rendering instead of following them.
+       * Still only one request is outstanding.
+       */
+      if (!requestedNext) {
+        if (!SendIncrementalFramebufferUpdateRequest(client))
+          return FALSE;
+        requestedNext = TRUE;
       }
 
       /* rfbEncodingUltraZip is a collection of subrects.   x = # of subrects, and h is always 0 */
@@ -2576,7 +2589,7 @@ HandleRFBServerMessage(rfbClient* client)
       client->GotFrameBufferUpdate(client, rect.r.x, rect.r.y, rect.r.w, rect.r.h);
     }
 
-    if (!SendIncrementalFramebufferUpdateRequest(client))
+    if (!requestedNext && !SendIncrementalFramebufferUpdateRequest(client))
       return FALSE;
 
     if (client->FinishedFrameBufferUpdate)
