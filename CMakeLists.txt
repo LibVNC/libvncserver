@@ -741,6 +741,11 @@ if(WITH_LIBVNCCLIENT)
   list(APPEND SIMPLETESTS
     clientsockopstest
   )
+  if(UNIX)
+    list(APPEND SIMPLETESTS
+      clientwritetimeouttest
+    )
+  endif(UNIX)
 endif(WITH_LIBVNCCLIENT)
 
 
@@ -773,6 +778,9 @@ if(WITH_LIBVNCSERVER)
 endif(WITH_LIBVNCSERVER)
 if(WITH_LIBVNCCLIENT)
   add_test(NAME clientsockops COMMAND test_clientsockopstest)
+  if(UNIX)
+    add_test(NAME clientwritetimeout COMMAND test_clientwritetimeouttest)
+  endif(UNIX)
 endif(WITH_LIBVNCCLIENT)
 if(UNIX)
   if(WITH_LIBVNCSERVER)
