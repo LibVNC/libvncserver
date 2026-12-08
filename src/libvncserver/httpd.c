@@ -497,6 +497,8 @@ if(rfbScreen->httpEnableProxyConnect) {
 	contentType = "Content-Type: image/svg+xml\r\n";
     else if(ext && strcasecmp(ext, ".js") == 0)
 	contentType = "Content-Type: application/javascript\r\n";
+    else if(ext && strcasecmp(ext, ".wasm") == 0)
+	contentType = "Content-Type: application/wasm\r\n";
     rfbWriteExact(&cl, contentType, strlen(contentType));
     /* end the header */
     rfbWriteExact(&cl, "\r\n", 2);
