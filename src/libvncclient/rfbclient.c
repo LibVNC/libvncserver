@@ -1018,11 +1018,17 @@ InitialiseRFBConnection(rfbClient* client)
      DefaultSupportedMessagesUltraVNC(client);
   }
 
-  /* Legacy version of TightVNC uses minor codes 5 for the server */
+  /* Legacy version of TightVNC uses minor code 5 for the server */
   /* left in for backwards compatibility */
   if (major==3 && minor==5) {
       rfbClientLog("TightVNC server detected, enabling TightVNC specific messages\n",pv);
       DefaultSupportedMessagesTightVNC(client);
+  }
+
+  /* macOS Screen Sharing uses minor code 889 for the server */
+  /* it will fall back to generic RFB unless client also reports 3.889, so nothing to do here */
+  if (major==3 && minor==889) {
+      rfbClientLog("macOS Screen Sharing server detected, 3.889 specific extensions not available\n",pv);
   }
 
   /* we do not support > RFB3.8 */
