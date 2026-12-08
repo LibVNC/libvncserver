@@ -122,6 +122,15 @@ endif(WITH_PNG)
 
 if(WITH_SDL)
   find_package(SDL3 CONFIG)
+  if(SDL3_FOUND)
+    # config mode prints nothing and Emscripten's SDL3 port config sets neither library nor version
+    find_library(SDL3_LIBRARY SDL3)
+    find_file(SDL3_VERSION_H SDL3/SDL_version.h)
+    file(STRINGS ${SDL3_VERSION_H} SDL3_VERSION REGEX "^#define SDL_(MAJOR|MINOR|MICRO)_VERSION")
+    string(REGEX MATCHALL "[0-9]+" SDL3_VERSION "${SDL3_VERSION}")
+    string(REPLACE ";" "." SDL3_VERSION "${SDL3_VERSION}")
+    message(STATUS "Found SDL3: ${SDL3_LIBRARY} (found version \"${SDL3_VERSION}\")")
+  endif(SDL3_FOUND)
 endif(WITH_SDL)
 
 if(WITH_GTK)
