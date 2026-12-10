@@ -742,7 +742,8 @@ rfbSendTightHeader(rfbClientPtr cl,
 {
     rfbFramebufferUpdateRectHeader rect;
 
-    if (cl->ublen + sz_rfbFramebufferUpdateRectHeader > UPDATE_BUF_SIZE) {
+    if (cl->ublen + sz_rfbFramebufferUpdateRectHeader +
+        (cl->screen->ultradsm ? sz_rfbZRLEHeader : 0) > UPDATE_BUF_SIZE) {
         if (!rfbSendUpdateBuf(cl))
             return FALSE;
     }
@@ -756,6 +757,14 @@ rfbSendTightHeader(rfbClientPtr cl,
     memcpy(&cl->updateBuf[cl->ublen], (char *)&rect,
            sz_rfbFramebufferUpdateRectHeader);
     cl->ublen += sz_rfbFramebufferUpdateRectHeader;
+
+    if (cl->screen->ultradsm) {
+        rfbZRLEHeader hdr2;
+        hdr2.length = 0;
+        hdr2.length = Swap32IfLE(hdr2.length);
+        memcpy(cl->updateBuf+cl->ublen, (char *)&hdr2, sz_rfbZRLEHeader);
+        cl->ublen += sz_rfbZRLEHeader;
+    }
 
     rfbStatRecordEncodingSent(cl, cl->tightEncoding,
                               sz_rfbFramebufferUpdateRectHeader,
