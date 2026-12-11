@@ -498,7 +498,10 @@ typedef struct _rfbClient {
 	unsigned int connectTimeout;
 
 	/* timeout in seconds when reading from half-open connections in
-	 * ReadFromRFBServer() - keep at 0 to disable timeout detection and handling */
+	 * ReadFromRFBServer(), and when waiting for a server that stops reading in
+	 * WriteToRFBServer() (non-TLS connections with the default socket ops; the
+	 * connection is unusable after such a timeout, as part of a message may have
+	 * been sent) - keep at 0 to disable timeout detection and handling */
 	unsigned int readTimeout;
 
 	/**

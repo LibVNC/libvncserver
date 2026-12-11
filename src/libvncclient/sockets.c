@@ -35,6 +35,9 @@
 #endif
 #include <errno.h>
 #include <fcntl.h>
+#ifndef WIN32
+#include <sys/time.h>
+#endif
 #include <assert.h>
 #include <rfb/rfbclient.h>
 #include "sockets.h"
@@ -864,15 +867,35 @@ rfbDefaultSocketRead(rfbClient* client, char* buf, unsigned int len)
   return i;
 }
 
+/* seconds of a clock for timeouts, with sub-second resolution */
+static double
+timeoutClock(void)
+{
+#ifdef WIN32
+  return GetTickCount64() / 1000.0;
+#else
+  struct timeval tv;
+  gettimeofday(&tv, NULL);
+  return tv.tv_sec + tv.tv_usec / 1000000.0;
+#endif
+}
+
 rfbBool
 rfbDefaultSocketWrite(rfbClient* client, const char* buf, unsigned int n)
 {
   fd_set fds;
+  struct timeval timeout;
+  struct timeval *timeoutPtr;
+  rfbBool stalled = FALSE;
+  double stallStart = 0;
+  double remaining;
   int i = 0;
   int j;
 
   while (i < n) {
     j = write(client->sock, buf + i, (n - i));
+    if (j > 0)
+      stalled = FALSE;
     if (j <= 0) {
       if (j < 0) {
 #ifdef WIN32
@@ -892,8 +915,36 @@ rfbDefaultSocketWrite(rfbClient* client, const char* buf, unsigned int n)
 	  FD_ZERO(&fds);
 	  FD_SET(client->sock,&fds);
 
-	  if (select(client->sock+1, NULL, &fds, NULL, NULL) <= 0) {
-	    rfbClientErr("select\n");
+	  /* a server that stops reading must not block the client for ever:
+	     wait readTimeout seconds for it to take more data, measured from the
+	     start of the stall, so that signals don't restart the wait */
+	  timeoutPtr = NULL;
+	  if (client->readTimeout > 0) {
+	    if (!stalled) {
+	      stalled = TRUE;
+	      stallStart = timeoutClock();
+	    }
+	    remaining = client->readTimeout - (timeoutClock() - stallStart);
+	    if (remaining <= 0) {
+	      rfbClientLog("Connection timed out\n");
+	      return FALSE;
+	    }
+	    timeout.tv_sec = (long)remaining;
+	    timeout.tv_usec = (long)((remaining - timeout.tv_sec) * 1000000);
+	    timeoutPtr = &timeout;
+	  }
+
+	  j = select(client->sock+1, NULL, &fds, NULL, timeoutPtr);
+	  if (j <= 0) {
+#ifdef WIN32
+	    errno=WSAGetLastError();
+#endif
+	    if (j < 0 && errno == EINTR)
+	      continue;
+	    if (j == 0)
+	      rfbClientLog("Connection timed out\n");
+	    else
+	      rfbClientErr("select\n");
 	    return FALSE;
 	  }
 	  j = 0;
