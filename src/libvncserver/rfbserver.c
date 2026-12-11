@@ -2231,7 +2231,7 @@ rfbProcessExtendedServerCutTextData(rfbClientPtr cl, uint32_t flags, const char 
         stream.avail_out = 4;
         stream.next_out = (unsigned char *)&size;
         int err = inflate(&stream, Z_NO_FLUSH);
-        if (err != Z_OK) {
+        if (err != Z_OK || stream.avail_out != 0) {
             rfbLogPerror("rfbProcessExtendedServerCutTextData: zlib inflation error");
             if (buf != NULL) {
                 free(buf);
@@ -2261,7 +2261,7 @@ rfbProcessExtendedServerCutTextData(rfbClientPtr cl, uint32_t flags, const char 
         stream.avail_out = size;
         stream.next_out = (unsigned char *)buf;
         err = inflate(&stream, Z_NO_FLUSH);
-        if (err != Z_OK && err != Z_STREAM_END) {
+        if ((err != Z_OK && err != Z_STREAM_END) || stream.avail_out != 0) {
             rfbLogPerror("rfbProcessExtendedServerCutTextData: zlib inflation error");
             free(buf);
             inflateEnd(&stream);
