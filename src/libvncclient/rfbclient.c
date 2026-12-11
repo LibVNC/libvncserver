@@ -1991,7 +1991,7 @@ rfbClientProcessExtServerCutText(rfbClient* client, char *data, int len)
   uint32_t size;
   stream.avail_out = sizeof(size);
   stream.next_out = (unsigned char *)&size;
-  if (inflate(&stream, Z_SYNC_FLUSH) != Z_OK) {
+  if (inflate(&stream, Z_SYNC_FLUSH) != Z_OK || stream.avail_out != 0) {
     rfbClientLog("rfbClientProcessExtServerCutText. inflate size failed\n");
     inflateEnd(&stream);
     return FALSE;
