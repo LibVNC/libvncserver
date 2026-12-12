@@ -749,6 +749,7 @@ endif(WITH_LIBVNCSERVER)
 if(WITH_LIBVNCCLIENT)
   list(APPEND SIMPLETESTS
     clientsockopstest
+    client_log_test
   )
 endif(WITH_LIBVNCCLIENT)
 
@@ -782,6 +783,7 @@ if(WITH_LIBVNCSERVER)
 endif(WITH_LIBVNCSERVER)
 if(WITH_LIBVNCCLIENT)
   add_test(NAME clientsockops COMMAND test_clientsockopstest)
+  add_test(NAME client_log COMMAND test_client_log_test)
 endif(WITH_LIBVNCCLIENT)
 if(UNIX)
   if(WITH_LIBVNCSERVER)
