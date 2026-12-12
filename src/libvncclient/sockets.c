@@ -70,7 +70,7 @@ ReadFromRFBServer(rfbClient* client, char *out, unsigned int n)
 #ifdef DEBUG_READ_EXACT
 	char* oout=out;
 	unsigned int nn=n;
-	rfbClientLog("ReadFromRFBServer %d bytes\n",n);
+	rfbClientLogEx(client, "ReadFromRFBServer %d bytes\n",n);
 #endif
 
   /* Handle attempts to write to NULL out buffer that might occur
@@ -152,7 +152,7 @@ ReadFromRFBServer(rfbClient* client, char *out, unsigned int n)
 	    if (client->readTimeout > 0 &&
 		++retries > (client->readTimeout * 1000 * 1000 / USECS_WAIT_PER_RETRY))
 	    {
-	      rfbClientLog("Connection timed out\n");
+	      rfbClientLogEx(client, "Connection timed out\n");
 	      return FALSE;
 	    }
 	    /* TODO:
@@ -161,12 +161,12 @@ ReadFromRFBServer(rfbClient* client, char *out, unsigned int n)
 	    WaitForSocket(client, USECS_WAIT_PER_RETRY);
 	    i = 0;
 	  } else {
-	    rfbClientErr("read (%d: %s)\n",errno,strerror(errno));
+	    rfbClientErrEx(client, "read (%d: %s)\n",errno,strerror(errno));
 	    return FALSE;
 	  }
 	} else {
 	  if (errorMessageOnReadFailure) {
-	    rfbClientLog("VNC server closed connection\n");
+	    rfbClientLogEx(client, "VNC server closed connection\n");
 	  }
 	  return FALSE;
 	}
@@ -201,7 +201,7 @@ ReadFromRFBServer(rfbClient* client, char *out, unsigned int n)
 	    if (client->readTimeout > 0 &&
 		++retries > (client->readTimeout * 1000 * 1000 / USECS_WAIT_PER_RETRY))
 	    {
-		rfbClientLog("Connection timed out\n");
+		rfbClientLogEx(client, "Connection timed out\n");
 		return FALSE;
 	    }
 	    /* TODO:
@@ -210,12 +210,12 @@ ReadFromRFBServer(rfbClient* client, char *out, unsigned int n)
 	    WaitForSocket(client, USECS_WAIT_PER_RETRY);
 	    i = 0;
 	  } else {
-	    rfbClientErr("read (%s)\n",strerror(errno));
+	    rfbClientErrEx(client, "read (%s)\n",strerror(errno));
 	    return FALSE;
 	  }
 	} else {
 	  if (errorMessageOnReadFailure) {
-	    rfbClientLog("VNC server closed connection\n");
+	    rfbClientLogEx(client, "VNC server closed connection\n");
 	  }
 	  return FALSE;
 	}
@@ -269,7 +269,7 @@ WriteToRFBServer(rfbClient* client, const char *buf, unsigned int n)
                       buf, n,
                       &output, &outputlen);
     if (err != SASL_OK) {
-      rfbClientLog("Failed to encode SASL data %s",
+      rfbClientLogEx(client, "Failed to encode SASL data %s",
                    sasl_errstring(err, NULL, NULL));
       return FALSE;
     }
@@ -935,7 +935,7 @@ rfbDefaultSocketWait(rfbClient* client, unsigned int usecs)
 #ifdef WIN32
     errno=WSAGetLastError();
 #endif
-    rfbClientLog("Waiting for message failed: %d (%s)\n",errno,strerror(errno));
+    rfbClientLogEx(client, "Waiting for message failed: %d (%s)\n",errno,strerror(errno));
   }
 
   return num;
