@@ -29,6 +29,7 @@
 #define _BSD_SOURCE
 #endif
 #include <string.h>
+#include <limits.h>
 #include <rfb/rfb.h>
 #include <rfb/rfbregion.h>
 #include "private.h"
@@ -141,6 +142,19 @@ void rfbScaledScreenUpdateRect(rfbScreenInfoPtr screen, rfbScreenInfoPtr ptr, in
 
     /* Nothing to do!!! */
     if (screen==ptr) return;
+    /* Never use primary-screen pixels with a stale allocation/stride. */
+    if (!screen || !ptr || !screen->frameBuffer || !ptr->frameBuffer ||
+        screen->width <= 0 || screen->height <= 0 ||
+        ptr->width <= 0 || ptr->height <= 0 ||
+        ptr->width > screen->width || ptr->height > screen->height ||
+        ptr->bitsPerPixel != screen->bitsPerPixel ||
+        (screen->bitsPerPixel != 8 && screen->bitsPerPixel != 16 &&
+         screen->bitsPerPixel != 32) ||
+        ptr->paddedWidthInBytes < ptr->width * (ptr->bitsPerPixel / 8) ||
+        ptr->sizeInBytes / ptr->height < ptr->paddedWidthInBytes ||
+        x0 < 0 || y0 < 0 || w0 <= 0 || h0 <= 0 ||
+        x0 > screen->width - w0 || y0 > screen->height - h0)
+        return;
 
     x1 = x0;
     y1 = y0;
@@ -279,6 +293,13 @@ void rfbScaledScreenUpdate(rfbScreenInfoPtr screen, int x1, int y1, int x2, int 
 rfbScreenInfoPtr rfbScaledScreenAllocate(rfbClientPtr cl, int width, int height)
 {
     rfbScreenInfoPtr ptr;
+    int bpp = cl->screen->bitsPerPixel / 8;
+    if (width <= 0 || height <= 0 ||
+        width > cl->screen->width || height > cl->screen->height ||
+        (bpp != 1 && bpp != 2 && bpp != 4) ||
+        width > (INT_MAX - 3) / bpp ||
+        pad4(width * bpp) > INT_MAX / height)
+        return NULL;
     ptr = malloc(sizeof(rfbScreenInfo));
     if (ptr!=NULL)
     {
@@ -343,7 +364,10 @@ rfbScreenInfoPtr rfbScalingFind(rfbClientPtr cl, int width, int height)
     /* include the original in the search (ie: fine 1:1 scaled version of the frameBuffer) */
     for (ptr=cl->screen; ptr!=NULL; ptr=ptr->scaledScreenNext)
     {
-        if ((ptr->width==width) && (ptr->height==height))
+        if ((ptr->width==width) && (ptr->height==height) &&
+            ptr->bitsPerPixel == cl->screen->bitsPerPixel &&
+            memcmp(&ptr->serverFormat, &cl->screen->serverFormat,
+                   sizeof(rfbPixelFormat)) == 0)
             return ptr;
     }
     return NULL;
@@ -354,6 +378,12 @@ void rfbScalingSetup(rfbClientPtr cl, int width, int height)
 {
     rfbScreenInfoPtr ptr;
 
+    LOCK(cl->sendMutex);
+    if (width <= 0 || height <= 0 ||
+        width > cl->screen->width || height > cl->screen->height) {
+        UNLOCK(cl->sendMutex);
+        return;
+    }
     ptr = rfbScalingFind(cl,width,height);
     if (ptr==NULL)
         ptr = rfbScaledScreenAllocate(cl,width,height);
@@ -381,6 +411,7 @@ void rfbScalingSetup(rfbClientPtr cl, int width, int height)
     }
     else
         rfbLog("Scaling to %dx%d failed, leaving things alone\n",width,height);
+    UNLOCK(cl->sendMutex);
 }
 
 int rfbSendNewScaleSize(rfbClientPtr cl)

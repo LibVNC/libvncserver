@@ -19,6 +19,7 @@
 
 #include <stdarg.h>
 #include <errno.h>
+#include <limits.h>
 
 #ifndef false
 #define false 0
@@ -1112,6 +1113,14 @@ void rfbNewFramebuffer(rfbScreenInfoPtr screen, char *framebuffer,
   rfbClientIteratorPtr iterator;
   rfbClientPtr cl;
 
+  /* All framebuffer size fields in rfbScreenInfo are signed ints. */
+  if (width <= 0 || height <= 0 || width > 65535 || height > 65535 ||
+      (bytesPerPixel != 1 && bytesPerPixel != 2 && bytesPerPixel != 4) ||
+      width > INT_MAX / bytesPerPixel / height || framebuffer == NULL) {
+    rfbErr("rfbNewFramebuffer: invalid framebuffer layout\n");
+    return;
+  }
+
   /* Lock out client reads. */
   iterator = rfbGetClientIterator(screen);
   while ((cl = rfbClientIteratorNext(iterator))) {
@@ -1121,6 +1130,29 @@ void rfbNewFramebuffer(rfbScreenInfoPtr screen, char *framebuffer,
 
   /* Prevent cursor drawing into framebuffer */
   LOCK(screen->cursorMutex);
+
+  /* A scaled cache describes the old geometry and pixel format.  Move
+     every client back to the primary screen before freeing any cache.
+     rfbScalingSetup also takes sendMutex, so it cannot reuse a cache
+     while this transition is in progress. */
+  iterator = rfbGetClientIterator(screen);
+  while ((cl = rfbClientIteratorNext(iterator))) {
+    LOCK(cl->updateMutex);
+    if (cl->scaledScreen != screen) {
+      cl->scaledScreen->scaledScreenRefCount--;
+      screen->scaledScreenRefCount++;
+      cl->scaledScreen = screen;
+      cl->newFBSizePending = TRUE;
+    }
+    UNLOCK(cl->updateMutex);
+  }
+  rfbReleaseClientIterator(iterator);
+  while (screen->scaledScreenNext != NULL) {
+    rfbScreenInfoPtr stale = screen->scaledScreenNext;
+    screen->scaledScreenNext = stale->scaledScreenNext;
+    free(stale->frameBuffer);
+    free(stale);
+  }
 
   /* Update information in the screenInfo structure */
 
@@ -1133,6 +1165,7 @@ void rfbNewFramebuffer(rfbScreenInfoPtr screen, char *framebuffer,
   screen->height = height;
   screen->bitsPerPixel = screen->depth = 8*bytesPerPixel;
   screen->paddedWidthInBytes = width*bytesPerPixel;
+  screen->sizeInBytes = screen->paddedWidthInBytes * height;
 
   rfbInitServerFormat(screen, bitsPerSample);
 
@@ -1205,8 +1238,6 @@ void rfbScreenCleanup(rfbScreenInfoPtr screen)
   if(screen->cursor != &myCursor)
       rfbFreeCursor(screen->cursor);
 
-#ifdef LIBVNCSERVER_HAVE_LIBZ
-
   /* free all 'scaled' versions of this screen */
   while (screen->scaledScreenNext!=NULL)
   {
@@ -1217,7 +1248,6 @@ void rfbScreenCleanup(rfbScreenInfoPtr screen)
       free(ptr);
   }
 
-#endif
   free(screen);
 }
 
