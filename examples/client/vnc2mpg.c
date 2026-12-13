@@ -28,9 +28,9 @@
 #include <string.h>
 #include <math.h>
 #include <signal.h>
-#include <sys/time.h>
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
+#include <libavutil/time.h>
 #include <libswscale/swscale.h>
 #include <rfb/rfbclient.h>
 
@@ -362,7 +362,7 @@ AVFormatContext *oc = NULL;
 int bitrate = 1000000;
 int framerate = 5;
 long max_time = 0;
-struct timespec start_time, cur_time;
+int64_t start_time, cur_time; /* in microseconds */
 
 /* Signal handling */
 void signal_handler(int signal) {
@@ -370,11 +370,8 @@ void signal_handler(int signal) {
 }
 
 /* returns time since start in pts units */
-int64_t time_to_pts(int framerate, struct timespec *start_time, struct timespec *cur_time) {
-    time_t ds = cur_time->tv_sec - start_time->tv_sec;
-    long dns = cur_time->tv_nsec - start_time->tv_nsec;
-    /* use usecs */
-    int64_t dt = (int64_t)ds*(int64_t)1000000+(int64_t)dns/(int64_t)1000;
+int64_t time_to_pts(int framerate, int64_t start_time, int64_t cur_time) {
+    int64_t dt = cur_time - start_time;
     /* compute rv in units of frame number (rounding to nearest, not truncating) */
     int64_t rv = (((int64_t)framerate)*dt + (int64_t)500000) / (int64_t)(1000000);
 
@@ -459,7 +456,7 @@ int main(int argc, char **argv)
     }
 
     /* main loop */
-    clock_gettime(CLOCK_MONOTONIC, &start_time);
+    start_time = av_gettime_relative();
     while(!quit) {
         int i=WaitForMessage(client,10000/framerate); /* useful for timeout to be no more than 10 msec per second (=10000/framerate usec) */
 	if (i>0) {
@@ -469,9 +466,9 @@ int main(int argc, char **argv)
             quit=TRUE;
 	}
         if (!quit) {
-            clock_gettime(CLOCK_MONOTONIC, &cur_time);
-            write_video_frame(oc, &video_st, time_to_pts(framerate, &start_time, &cur_time));
-            if ((cur_time.tv_sec - start_time.tv_sec) > max_time && max_time > 0) {
+            cur_time = av_gettime_relative();
+            write_video_frame(oc, &video_st, time_to_pts(framerate, start_time, cur_time));
+            if ((cur_time - start_time) / 1000000 > max_time && max_time > 0) {
 		quit = TRUE;
             }
         }
