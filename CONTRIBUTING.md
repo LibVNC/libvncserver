@@ -11,9 +11,12 @@
    * Fundamental question 3: is there an _and_ in the commit message? -> split it!
 
 * Adhere to the commit message [guidelines](https://chris.beams.io/posts/git-commit/):
-   * Start with the module you are changing, ended with a ':'. Common ones used here are "CMake:"
-     or "examples:" or "libvncclient:", but there are more! A good way to find common module
-     descriptions is to look into the git history of the project.
+   * Commit titles should carry the prefix of the subsystem touched, ended with a ':' — as done
+     throughout the git history. Common prefixes are "libvncserver:", "libvncclient:", "build:",
+     "test:", "CMake:", "examples:" (e.g. "examples/client/SDLvncviewer:"), "common:", "crypto:",
+     "threading:", "include:", "README:" or "NEWS:", but there are more! If a commit touches
+     several subsystems, list them comma-separated, e.g. "libvncserver,libvncclient:".
+     A good way to find common subsystem prefixes is to look into the git history of the project.
    * Keep the commit message short and in the form of "When applied, this commit will ' `<your commit message>`
    * Do _not_ end the subject line with a '.'.
    * Example: `warpdrive: increase fuel capacity to 100k`
