@@ -123,14 +123,17 @@ typedef void (*rfbDisplayFinishedHookPtr)(struct _rfbClientRec* cl, int result);
  * rfbNotifyH264FrameAvailable() to trigger another framebuffer update.
  *
  * On success, store a malloc()ed buffer in @p frame; LibVNCServer takes
- * ownership and frees it after sending. The hook is called independently for
+ * ownership and frees it after sending. @p flags is 0 on entry; set it to a
+ * combination of the rfbOpenH264Flag values to reset decoder contexts before
+ * this access unit is decoded. The hook is called independently for
  * every client, so keep a per-client stream position in cl->clientData. Each
  * client's stream must be self-contained, i.e. start with SPS/PPS parameter
  * sets followed by an IDR frame.
  */
 typedef rfbBool (*rfbGetH264FrameHookPtr)(struct _rfbClientRec* cl,
                                           char** frame,
-                                          size_t* frameSize);
+                                          size_t* frameSize,
+                                          uint32_t* flags);
 /** support the capability to view the caps/num/scroll states of the X server */
 typedef int  (*rfbGetKeyboardLedStateHookPtr)(struct _rfbScreenInfo* screen);
 typedef rfbBool (*rfbXvpHookPtr)(struct _rfbClientRec* cl, uint8_t, uint8_t);
@@ -893,7 +896,8 @@ extern void rfbClientConnFailed(rfbClientPtr cl, const char *reason);
 extern void rfbNewUDPConnection(rfbScreenInfoPtr rfbScreen,rfbSocket sock);
 extern void rfbProcessUDPInput(rfbScreenInfoPtr rfbScreen);
 extern rfbBool rfbSendFramebufferUpdate(rfbClientPtr cl, sraRegionPtr updateRegion);
-extern rfbBool rfbSendRectEncodingOpenH264(rfbClientPtr cl, const char *frame, size_t frameSize);
+extern rfbBool rfbSendRectEncodingOpenH264(rfbClientPtr cl, int x, int y, int w, int h,
+                                           const char *frame, size_t frameSize, uint32_t flags);
 extern rfbBool rfbSendRectEncodingRaw(rfbClientPtr cl, int x,int y,int w,int h);
 extern rfbBool rfbSendUpdateBuf(rfbClientPtr cl);
 extern void rfbSendServerCutText(rfbScreenInfoPtr rfbScreen,char *str, int len);

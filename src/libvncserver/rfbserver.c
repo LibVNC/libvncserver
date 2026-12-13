@@ -3217,6 +3217,7 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
     rfbBool streamingOpenH264 = FALSE;
     char *h264Frame = NULL;
     size_t h264FrameSize = 0;
+    uint32_t h264Flags = 0;
 
 
     if(cl->screen->displayHook)
@@ -3454,7 +3455,8 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
      * The hook must not block. It is called per client, outside updateMutex.
      */
     if (streamingOpenH264) {
-        if (!cl->screen->getH264FrameHook(cl, &h264Frame, &h264FrameSize) ||
+        if (!cl->screen->getH264FrameHook(cl, &h264Frame, &h264FrameSize,
+                                          &h264Flags) ||
             h264Frame == NULL || h264FrameSize == 0) {
             free(h264Frame);
             h264Frame = NULL;
@@ -3661,7 +3663,9 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
 
     if (streamingOpenH264) {
         if (h264Frame != NULL &&
-            !rfbSendRectEncodingOpenH264(cl, h264Frame, h264FrameSize))
+            !rfbSendRectEncodingOpenH264(cl, 0, 0, cl->screen->width,
+                                         cl->screen->height, h264Frame,
+                                         h264FrameSize, h264Flags))
             goto updateFailed;
     } else
     for(i = sraRgnGetIterator(updateRegion); sraRgnIteratorNext(i,&rect);){
@@ -3756,7 +3760,7 @@ updateFailed:
 
 
 /*
- * Send one full-frame rectangle in the Open H.264 encoding. The rectangle
+ * Send one rectangle in the Open H.264 encoding. The rectangle
  * payload is a header of two big-endian uint32 values, the access unit
  * length and the decoder reset flags, followed by one complete H.264 access
  * unit. Access units routinely exceed UPDATE_BUF_SIZE, so the payload is
@@ -3765,8 +3769,13 @@ updateFailed:
 
 rfbBool
 rfbSendRectEncodingOpenH264(rfbClientPtr cl,
+                            int x,
+                            int y,
+                            int w,
+                            int h,
                             const char *frame,
-                            size_t frameSize)
+                            size_t frameSize,
+                            uint32_t flags)
 {
     rfbFramebufferUpdateRectHeader rect;
     char *packet;
@@ -3785,16 +3794,16 @@ rfbSendRectEncodingOpenH264(rfbClientPtr cl,
     if (packet == NULL)
         return FALSE;
 
-    rect.r.x = 0;
-    rect.r.y = 0;
-    rect.r.w = Swap16IfLE(cl->screen->width);
-    rect.r.h = Swap16IfLE(cl->screen->height);
+    rect.r.x = Swap16IfLE(x);
+    rect.r.y = Swap16IfLE(y);
+    rect.r.w = Swap16IfLE(w);
+    rect.r.h = Swap16IfLE(h);
     rect.encoding = Swap32IfLE(rfbEncodingOpenH264);
     memcpy(packet, &rect, sz_rfbFramebufferUpdateRectHeader);
 
     value = Swap32IfLE((uint32_t)frameSize);
     memcpy(packet + sz_rfbFramebufferUpdateRectHeader, &value, sizeof(value));
-    value = 0;
+    value = Swap32IfLE(flags);
     memcpy(packet + sz_rfbFramebufferUpdateRectHeader + 4, &value,
            sizeof(value));
     memcpy(packet + sz_rfbFramebufferUpdateRectHeader + 8, frame, frameSize);
@@ -3809,9 +3818,7 @@ rfbSendRectEncodingOpenH264(rfbClientPtr cl,
     rfbStatRecordEncodingSent(cl, rfbEncodingOpenH264,
                               (int)packetSize,
                               sz_rfbFramebufferUpdateRectHeader +
-                              cl->screen->width *
-                              (cl->format.bitsPerPixel / 8) *
-                              cl->screen->height);
+                              w * (cl->format.bitsPerPixel / 8) * h);
     return TRUE;
 }
 
