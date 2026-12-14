@@ -657,6 +657,17 @@ DecompressJpegRectBPP(rfbClient* client, int x, int y, int w, int h)
   pixelSize = 3;
   pitch = w * pixelSize;
   dst = (uint8_t *)client->buffer;
+  /* The 16-bpp path decodes into the fixed-size client->buffer as 3-byte
+     RGB before converting below.  w and h are bounded only by the
+     server-declared desktop size, so a rectangle larger than the buffer
+     makes tjDecompress and the conversion loop write past its end.  A
+     conforming server keeps a Tight rect at or below TIGHT_MAX_RECT_SIZE
+     pixels, which fits; reject anything larger. */
+  if ((uint64_t)pitch * h > RFB_BUFFER_SIZE) {
+    rfbClientLogEx(client, "Tight JPEG rect too large for decode buffer: %dx%d\n", w, h);
+    free(compressedData);
+    return FALSE;
+  }
 #else
   if (client->format.bigEndian) flags |= TJ_ALPHAFIRST;
   if (client->format.redShift == 16 && client->format.blueShift == 0)
