@@ -793,6 +793,15 @@ foreach(t ${SIMPLETESTS})
   target_link_libraries(test_${t} ${LIBVNCSERVER_LIBRARIES} ${ADDITIONAL_TEST_LIBS})
 endforeach(t ${SIMPLETESTS})
 
+if(LIBVNCSERVER_HAVE_LIBAVCODEC AND WITH_LIBVNCSERVER AND WITH_LIBVNCCLIENT)
+  add_executable(test_h264 ${TESTS_DIR}/h264.c)
+  set_target_properties(test_h264 PROPERTIES OUTPUT_NAME h264)
+  set_target_properties(test_h264 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test)
+  target_link_libraries(test_h264 vncserver vncclient ${H264_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+  add_test(NAME h264 COMMAND test_h264)
+  set_tests_properties(h264 PROPERTIES SKIP_RETURN_CODE 77)
+endif()
+
 if(LIBVNCSERVER_WITH_WEBSOCKETS AND WITH_LIBVNCSERVER)
   add_executable(test_wstest
     ${TESTS_DIR}/wstest.c
