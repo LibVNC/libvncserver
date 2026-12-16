@@ -129,28 +129,32 @@ hybiReturnData(char *dst, int len, ws_ctx_t *wsctx, int *nWritten)
 static int
 hybiReadHeader(ws_ctx_t *wsctx, int *sockRet, int *nPayload)
 {
-  int ret;
+  int ret = 0;
   char *headerDst = wsctx->codeBufDecode + wsctx->header.nRead;
   int n = ((uint64_t)WS_HYBI_HEADER_LEN_SHORT) - wsctx->header.nRead;
 
-
-  ws_dbg("header_read to %p with len=%d\n", headerDst, n);
-  ret = wsctx->ctxInfo.readFunc(wsctx->ctxInfo.ctxPtr, headerDst, n);
-  ws_dbg("read %d bytes from socket\n", ret);
-  if (ret <= 0) {
-    if (-1 == ret) {
-      /* save errno because rfbErr() will tamper it */
-      int olderrno = errno;
-      rfbErr("%s: read; %s\n", __func__, strerror(errno));
-      errno = olderrno;
-      goto err_cleanup_state;
-    } else {
-      *sockRet = 0;
-      goto err_cleanup_state_sock_closed;
+  /* a previous call may have left an incomplete extended header behind, in
+   * which case these bytes are already read and only the rest is missing */
+  if (n > 0) {
+    ws_dbg("header_read to %p with len=%d\n", headerDst, n);
+    ret = wsctx->ctxInfo.readFunc(wsctx->ctxInfo.ctxPtr, headerDst, n);
+    ws_dbg("read %d bytes from socket\n", ret);
+    if (ret <= 0) {
+      if (-1 == ret) {
+        /* save errno because rfbErr() will tamper it */
+        int olderrno = errno;
+        rfbErr("%s: read; %s\n", __func__, strerror(errno));
+        errno = olderrno;
+        goto err_cleanup_state;
+      } else {
+        *sockRet = 0;
+        goto err_cleanup_state_sock_closed;
+      }
     }
+
+    wsctx->header.nRead += ret;
   }
 
-  wsctx->header.nRead += ret;
   if (wsctx->header.nRead < 2) {
     /* cannot decode header with less than two bytes */
     goto ret_header_pending;
