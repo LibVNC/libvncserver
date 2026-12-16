@@ -58,6 +58,10 @@
 #include <rfb/keysym.h>
 #include <rfb/threading.h>
 
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+struct rfbClientH264Context;
+#endif
+
 #ifdef LIBVNCSERVER_HAVE_SASL
 #include <sasl/sasl.h>
 #endif /* LIBVNCSERVER_HAVE_SASL */
@@ -530,6 +534,12 @@ typedef struct _rfbClient {
         /** Socket transport ops. Set via rfbClientSetSocketOps(); defaults
          *  to rfbDefaultSocketOps in rfbGetClient(). */
         const rfbSocketOps *sockOps;
+
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+	struct rfbClientH264Context *h264ContextsHead;
+	struct rfbClientH264Context *h264ContextsTail;
+	unsigned int h264ContextCount;
+#endif
 } rfbClient;
 
 /* cursor.c */
