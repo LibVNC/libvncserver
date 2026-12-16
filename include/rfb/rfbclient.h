@@ -133,6 +133,8 @@ typedef struct {
 
   int compressLevel;
   int qualityLevel;
+  rfbBool enableContinuousUpdates;
+  rfbBool enableFence;
   rfbBool enableJPEG;
   rfbBool useRemoteCursor;
   rfbBool palmVNC;  /**< use palmvnc specific SetScale (vs ultravnc) */
@@ -530,6 +532,14 @@ typedef struct _rfbClient {
         /** Socket transport ops. Set via rfbClientSetSocketOps(); defaults
          *  to rfbDefaultSocketOps in rfbGetClient(). */
         const rfbSocketOps *sockOps;
+
+        /*
+         * State tracking for pending SyncNext Fence operations
+         */
+        rfbBool pendingSyncFence; // marker for when the next op should be synced
+        char fencePayload[64];    // fence response payload
+        uint8_t fencePayloadLen;  // payload length
+        uint32_t fenceFlags;      // recv. fence flags for pending request
 } rfbClient;
 
 /* cursor.c */

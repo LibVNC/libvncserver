@@ -298,6 +298,9 @@ DefaultSupportedMessages(rfbClient* client)
     SetClient2Server(client, rfbKeyEvent);
     SetClient2Server(client, rfbPointerEvent);
     SetClient2Server(client, rfbClientCutText);
+    SetClient2Server(client, rfbEnableContinuousUpdates);
+    SetClient2Server(client, rfbFence);
+
     /* technically, we only care what we can *send* to the server
      * but, we set Server2Client Just in case it ever becomes useful
      */
@@ -305,6 +308,8 @@ DefaultSupportedMessages(rfbClient* client)
     SetServer2Client(client, rfbSetColourMapEntries);
     SetServer2Client(client, rfbBell);
     SetServer2Client(client, rfbServerCutText);
+    SetServer2Client(client, rfbEndOfContinuousUpdates);
+    SetServer2Client(client, rfbFence);
 }
 
 void
@@ -1522,6 +1527,24 @@ SetFormatAndEncodings(rfbClient* client)
   if (se->nEncodings < MAX_ENCODINGS)
     encs[se->nEncodings++] = rfbClientSwap32IfLE(rfbEncodingQemuExtendedKeyEvent);
 
+  /* continuous updates */
+  if (client->appData.enableContinuousUpdates) {
+    if (se->nEncodings < MAX_ENCODINGS) {
+      encs[se->nEncodings++] = rfbClientSwap32IfLE(rfbEncodingContinuousUpdates);
+    } else {
+      rfbClientLog("Failed enabling continuous updates: too many encodings\n");
+    }
+  }
+
+  /* client fence */
+  if (client->appData.enableFence) {
+    if (se->nEncodings < MAX_ENCODINGS) {
+      encs[se->nEncodings++] = rfbClientSwap32IfLE(rfbEncodingFence);
+    } else {
+        rfbClientLog("Failed enabling client fence: too many encodings\n");
+    }
+  }
+
 #ifdef LIBVNCSERVER_HAVE_LIBZ
   /* extendedclipboard. tell server we support it if client has the callback set */
   if(client->GotXCutTextUTF8)
@@ -1537,6 +1560,7 @@ SetFormatAndEncodings(rfbClient* client)
         if(se->nEncodings < MAX_ENCODINGS)
           encs[se->nEncodings++] = rfbClientSwap32IfLE(*enc);
     }
+
 
   len = sz_rfbSetEncodingsMsg + se->nEncodings * 4;
 
@@ -1577,6 +1601,10 @@ SendFramebufferUpdateRequest(rfbClient* client, int x, int y, int w, int h, rfbB
     return TRUE;
   }
 
+  if (client->appData.enableContinuousUpdates) {
+    return TRUE;
+  }
+
   fur.type = rfbFramebufferUpdateRequest;
   fur.incremental = incremental ? 1 : 0;
   fur.x = rfbClientSwap16IfLE(x);
@@ -1590,6 +1618,36 @@ SendFramebufferUpdateRequest(rfbClient* client, int x, int y, int w, int h, rfbB
   return TRUE;
 }
 
+/*
+ * SendContinuousUpdateRequest.
+ */
+rfbBool
+SendContinuousUpdateRequest(rfbClient* client, int x, int y, int w, int h)
+{
+  rfbEnableContinuousUpdatesMsg ecu;
+
+  if (!SupportsClient2Server(client, rfbEnableContinuousUpdates)) {
+    rfbClientLog("NOT sending continuous update request: not supported\n");
+    return TRUE;
+  }
+
+  ecu.type = rfbEnableContinuousUpdates;
+  ecu.x = rfbClientSwap16IfLE(x);
+  ecu.y = rfbClientSwap16IfLE(y);
+  ecu.w = rfbClientSwap16IfLE(w);
+  ecu.h = rfbClientSwap16IfLE(h);
+
+  ecu.enable = 1;
+
+  if (!WriteToRFBServer(client, (char *)&ecu, sz_rfbEnableContinuousUpdatesMsg)) {
+    rfbClientLog("FAILED writing continuous update request\n");
+    return FALSE;
+  }
+
+  rfbClientLog("Sent enable continuous updates request\n");
+
+  return TRUE;
+}
 
 /*
  * SendScaleSetting.
@@ -1767,6 +1825,29 @@ ResizeClientBuffer(rfbClient* client, int width, int height)
       client->updateRect.h = client->height;
   }
   return client->MallocFrameBuffer(client);
+}
+
+/**
+ * Send client fence
+ */
+int SendClientFence(rfbClient* client, uint32_t flags, uint8_t length, char* payload) {
+    rfbFenceMsg msg;
+
+    msg.type = rfbFence;
+    msg.pad[0] = 0;
+    msg.pad[1] = 0;
+    msg.pad[2] = 0;
+    msg.length = length;
+    msg.flags = rfbClientSwap32IfLE(flags);
+
+    char writebuf[sz_rfbFenceMsg + sizeof(client->fencePayload)];
+    memcpy(writebuf, &msg, sz_rfbFenceMsg);
+    memcpy(writebuf + sz_rfbFenceMsg, payload, msg.length);
+
+    if (!WriteToRFBServer(client, (const char*) writebuf, sz_rfbFenceMsg + msg.length)) {
+      rfbClientLog("Failed writing Fence\n");
+      return FALSE;
+    }
 }
 
 
@@ -2132,6 +2213,7 @@ HandleRFBServerMessage(rfbClient* client)
 
   if (client->serverPort==-1)
     client->vncRec->readTimestamp = TRUE;
+
   if (!ReadFromRFBServer(client, (char *)&msg, 1))
     return FALSE;
 
@@ -2810,7 +2892,61 @@ HandleRFBServerMessage(rfbClient* client)
     break;
   }
 
+  case rfbEndOfContinuousUpdates:
+    if (client->appData.enableContinuousUpdates) {
+      if (!SendContinuousUpdateRequest(client, 0, 0, client->width, client->height))
+        return FALSE;
+    }
+    break;
+
+  case rfbFence:
+  {
+    char payload[64];
+    uint32_t flags;
+
+    if (!ReadFromRFBServer(client, ((char *)&msg) + 1,
+                           sz_rfbFenceMsg -1)) {
+      rfbClientLog("Failed reading Fence from server stream\n");
+      return FALSE;
+    }
+
+    flags = rfbClientSwap32IfLE(msg.f.flags);
+
+    if (msg.f.length > sizeof(payload)) {
+      rfbClientLog("Fence payload of %d bytes exceeds limit (%d)\n", msg.f.length, sizeof(payload));
+      return FALSE;
+    }
+
+    if (!ReadFromRFBServer(client, payload, msg.f.length)) {
+      rfbClientLog("Failed reading Fence payload from server stream\n");
+      return FALSE;
+    }
+
+    if (flags & rfbFenceFlagRequest) {
+      // Non-trivial fence operation, we delay the response until after the
+      // next server message is processed
+      if (flags & rfbFenceFlagSyncNext) {
+        rfbClientLog("Server requests a synchronized fence operation\n");
+        // retain the state from this fence
+        client->pendingSyncFence = TRUE;
+        client->fenceFlags = flags;
+        client->fencePayloadLen = msg.f.length;
+        memcpy(client->fencePayload, payload, msg.f.length);
+        return TRUE; // skip the pending sync fence check at the end of this method
+      }
+
+      // Trivial fence operation, our message loop is synchronous; we can
+      // send an immediate response
+      if (flags & (rfbFenceFlagBlockAfter | rfbFenceFlagBlockBefore)) {
+        SendClientFence(client, flags & ~rfbFenceFlagRequest, msg.f.length, payload);
+      }
+    }
+
+    break;
+  }
+
   default:
+    rfbClientLog("Handling extension or unknown message %d\n", msg.type);
     {
       rfbBool handled = FALSE;
       rfbClientProtocolExtension* e;
@@ -2825,6 +2961,14 @@ HandleRFBServerMessage(rfbClient* client)
 	ReadFromRFBServer(client, buffer, 256);
 	return FALSE;
       }
+    }
+  }
+
+  if (client->pendingSyncFence) {
+    rfbClientLog("Sending synchronized fence response\n");
+    client->pendingSyncFence = FALSE;
+    if (!SendClientFence(client, client->fenceFlags & ~rfbFenceFlagRequest, client->fencePayloadLen, client->fencePayload)) {
+      return FALSE;
     }
   }
 

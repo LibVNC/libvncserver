@@ -250,6 +250,8 @@ static void initAppData(AppData* data) {
 	data->enableJPEG=FALSE;
 #endif
 	data->useRemoteCursor=FALSE;
+	data->enableContinuousUpdates=FALSE;
+	data->enableFence=TRUE;
 }
 
 static void parse_host_and_port(const char *input, char **host, int *port) {
@@ -416,6 +418,11 @@ rfbClient* rfbGetClient(int bitsPerSample,int samplesPerPixel,
   client->screen.width = 0;
   client->screen.height = 0;
 
+  client->pendingSyncFence = FALSE;
+  client->fenceFlags = 0;
+  client->fencePayloadLen = 0;
+  memset(client->fencePayload, 0, sizeof(client->fencePayload));
+
   return client;
 }
 
@@ -500,6 +507,12 @@ rfbBool rfbInitClient(rfbClient* client,int* argc,char** argv) {
 	break;
       } else if (strcmp(argv[i], "-play") == 0) {
 	client->serverPort = -1;
+	j++;
+      } else if (strcmp(argv[i], "-continuous") == 0) {
+	client->appData.enableContinuousUpdates = TRUE;
+	j++;
+      } else if (strcmp(argv[i], "-fence") == 0) {
+	client->appData.enableFence = TRUE;
 	j++;
       } else if (i+1<*argc && strcmp(argv[i], "-encodings") == 0) {
 	client->appData.encodingsString = argv[i+1];
