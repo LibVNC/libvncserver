@@ -7,6 +7,15 @@ void rfbShowCursor(rfbClientPtr cl);
 void rfbHideCursor(rfbClientPtr cl);
 void rfbRedrawAfterHideCursor(rfbClientPtr cl,sraRegionPtr updateRegion);
 
+/* from h264.c */
+
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+rfbBool rfbH264EncoderAvailable(rfbScreenInfoPtr screen);
+rfbBool rfbH264PrepareUpdate(rfbClientPtr cl);
+rfbBool rfbSendRectEncodingH264(rfbClientPtr cl, int x, int y, int w, int h);
+void rfbClientH264ReleaseEncoder(rfbClientPtr cl);
+#endif
+
 /* from main.c */
 
 rfbClientPtr rfbClientIteratorHead(rfbClientIteratorPtr i);
