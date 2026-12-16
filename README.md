@@ -58,7 +58,11 @@ RFB Protocol Support Status
 | TRLE     | 15     |              | ✔            |
 | ZRLE     | 16     | ✔            | ✔            |
 | ZYWRLE   | 17     | ✔            | ✔            |
+| Open H.264 | 50     | ✔            | ✔            |
 | TightPNG | -260   | ✔            |              |
+
+Open H.264 requires FFmpeg 4.0 or newer (`libavcodec`, `libavutil`,
+`libswscale`). Server-side encoding requires `libx264` or `libopenh264`.
 
 ## Transports
 
