@@ -1121,7 +1121,7 @@ rfbSendSupportedEncodings(rfbClientPtr cl)
 #ifdef LIBVNCSERVER_HAVE_LIBJPEG
 	rfbEncodingTight,
 #endif
-#ifdef LIBVNCSERVER_HAVE_LIBPNG
+#if defined(LIBVNCSERVER_HAVE_LIBJPEG) && defined(LIBVNCSERVER_HAVE_LIBPNG)
 	rfbEncodingTightPng,
 #endif
 	rfbEncodingUltra,
@@ -2440,7 +2440,7 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
 	    case rfbEncodingTight:
 #endif
 #endif
-#ifdef LIBVNCSERVER_HAVE_LIBPNG
+#if defined(LIBVNCSERVER_HAVE_LIBJPEG) && defined(LIBVNCSERVER_HAVE_LIBPNG)
 	    case rfbEncodingTightPng:
 #endif
             /* The first supported encoding is the 'preferred' encoding */
