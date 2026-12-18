@@ -170,6 +170,10 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
         int i = 0, j = 0;
         while (j < h) {
 	  int color, length, buffer_pos = 0;
+          /* buffer_pos bounds the reads below, so restart from the raw
+             buffer base each run instead of letting buffer run past its
+             end across runs */
+          buffer = (uint8_t*)(client->raw_buffer);
           /* read color */
           if (!ReadFromRFBServer(client, (char*)buffer, REALBPP / 8 + 1))
             return FALSE;
@@ -212,6 +216,10 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
         i = j = 0;
         while (j < h) {
 	  int color, length, buffer_pos = 0;
+          /* buffer_pos bounds the reads below, so restart from the raw
+             buffer base each run instead of letting buffer run past its
+             end across runs */
+          buffer = (uint8_t*)(client->raw_buffer);
           /* read color */
           if (!ReadFromRFBServer(client, (char *)buffer, 1))
             return FALSE;
