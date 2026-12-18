@@ -743,6 +743,7 @@ if(WITH_LIBVNCSERVER)
   list(APPEND SIMPLETESTS
     cargstest
     copyrecttest
+    cuttexttest
   )
 endif(WITH_LIBVNCSERVER)
 
@@ -780,6 +781,7 @@ endif(LIBVNCSERVER_WITH_WEBSOCKETS AND WITH_LIBVNCSERVER)
 
 if(WITH_LIBVNCSERVER)
   add_test(NAME cargs COMMAND test_cargstest)
+  add_test(NAME cuttext COMMAND test_cuttexttest)
 endif(WITH_LIBVNCSERVER)
 if(WITH_LIBVNCCLIENT)
   add_test(NAME clientsockops COMMAND test_clientsockopstest)
