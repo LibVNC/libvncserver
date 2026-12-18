@@ -288,7 +288,10 @@ SendRectEncodingTight(rfbClientPtr cl,
        uses, on average, twice as much CPU time. */
     if (cl->tightCompressLevel == 9) cl->tightCompressLevel = 3;
 
-    if ( cl->format.depth == 24 && cl->format.redMax == 0xFF &&
+    /* Pack24() reads 32-bit pixels: only valid for 32 bpp clients, depth
+       alone is client-controlled and need not match bitsPerPixel */
+    if ( cl->format.bitsPerPixel == 32 &&
+         cl->format.depth == 24 && cl->format.redMax == 0xFF &&
          cl->format.greenMax == 0xFF && cl->format.blueMax == 0xFF ) {
         cl->tightUsePixelFormat24 = TRUE;
     } else {
