@@ -460,6 +460,8 @@ typedef struct {
 #define rfbEncodingZRLE 16
 #define rfbEncodingZYWRLE 17
 
+#define rfbEncodingOpenH264 50
+
 #define rfbEncodingH264               0x48323634
 
 /* Cache & XOR-Zlib - rdv@2002 */
@@ -890,6 +892,22 @@ typedef struct {
 #define rfbTightFilterGradient         0x02
 
 #endif
+
+/*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
+ * Open H.264 (encoding 50). Both fields are big-endian. Apply resets before
+ * decoding the payload, even if its length is zero.
+ */
+
+typedef struct {
+    uint32_t length;
+    uint32_t flags;
+} rfbOpenH264Header;
+
+#define sz_rfbOpenH264Header 8
+
+#define rfbOpenH264FlagNone          0u
+#define rfbOpenH264FlagResetContext  1u  /* matching rectangle only */
+#define rfbOpenH264FlagResetAllContexts  2u
 
 /*- - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - - -
  * XCursor encoding. This is a special encoding used to transmit X-style
