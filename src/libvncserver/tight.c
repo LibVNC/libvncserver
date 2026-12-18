@@ -260,6 +260,15 @@ SendRectEncodingTight(rfbClientPtr cl,
     int x_best, y_best, w_best, h_best;
     char *fbptr;
 
+    /* the palette, full colour and JPEG paths only know 8, 16 and 32 bpp and
+       would treat a 24 bpp client (WITH_24BPP) as 32 bpp */
+    if (cl->format.bitsPerPixel != 8 && cl->format.bitsPerPixel != 16 &&
+        cl->format.bitsPerPixel != 32) {
+        rfbErr("Tight encoding does not support %d bpp clients\n",
+               cl->format.bitsPerPixel);
+        return FALSE;
+    }
+
     rfbSendUpdateBuf(cl);
 
     /* We only allow compression levels that have a demonstrable performance
