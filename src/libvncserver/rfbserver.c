@@ -4095,6 +4095,10 @@ rfbSendServerCutText(rfbScreenInfoPtr rfbScreen,char *str, int len)
 
     iterator = rfbGetClientIterator(rfbScreen);
     while ((cl = rfbClientIteratorNext(iterator)) != NULL) {
+        /* Only clients that completed the handshake and are not held
+           back by the application may see the clipboard. */
+        if (cl->state != RFB_NORMAL || cl->onHold)
+            continue;
         sct.type = rfbServerCutText;
         sct.length = Swap32IfLE(len);
         LOCK(cl->sendMutex);
@@ -4127,6 +4131,10 @@ rfbSendServerCutTextUTF8(rfbScreenInfoPtr rfbScreen,char *str, int len, char *fa
 
     iterator = rfbGetClientIterator(rfbScreen);
     while ((cl = rfbClientIteratorNext(iterator)) != NULL) {
+        /* Only clients that completed the handshake and are not held
+           back by the application may see the clipboard. */
+        if (cl->state != RFB_NORMAL || cl->onHold)
+            continue;
         sct.type = rfbServerCutText;
         LOCK(cl->sendMutex);
         if (cl->enableExtendedClipboard) {
