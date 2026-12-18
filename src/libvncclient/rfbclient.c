@@ -35,6 +35,7 @@
 #include <pwd.h>
 #endif
 #include <errno.h>
+#include <limits.h>
 #include <rfb/rfbclient.h>
 #ifdef WIN32
 #undef socklen_t
@@ -2333,6 +2334,17 @@ HandleRFBServerMessage(rfbClient* client)
         if (!SendIncrementalFramebufferUpdateRequest(client))
           return FALSE;
         requestedNext = TRUE;
+      }
+
+      /* The decoders and the default GotBitmap/GotFillRect/GotCopyRect
+         handlers index the framebuffer with int arithmetic. Refuse to decode
+         into a framebuffer whose byte size does not fit an int, no matter who
+         allocated it. */
+      if ((uint64_t)client->width * client->height *
+	  (client->format.bitsPerPixel / 8) > INT_MAX) {
+	rfbClientLogEx(client, "Framebuffer of %dx%d is too large to decode into\n",
+		       client->width, client->height);
+	return FALSE;
       }
 
       /* rfbEncodingUltraZip is a collection of subrects.   x = # of subrects, and h is always 0 */
