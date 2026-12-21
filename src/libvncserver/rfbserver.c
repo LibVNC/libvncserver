@@ -619,6 +619,18 @@ rfbClientConnectionGone(rfbClientPtr cl)
     int i;
 #endif
 
+    /* Move off a scaled copy of the frame buffer while still in the client
+       list.  rfbNewFramebuffer() frees every copy once it has moved all
+       listed clients back to the primary screen, holding cursorMutex for
+       that, so a client it can no longer find must not use a copy. */
+    LOCK(cl->screen->cursorMutex);
+    if (cl->scaledScreen != NULL && cl->scaledScreen != cl->screen) {
+        cl->scaledScreen->scaledScreenRefCount--;
+        cl->screen->scaledScreenRefCount++;
+        cl->scaledScreen = cl->screen;
+    }
+    UNLOCK(cl->screen->cursorMutex);
+
     LOCK(rfbClientListMutex);
 
     if (cl->prev)

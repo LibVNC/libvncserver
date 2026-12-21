@@ -1112,6 +1112,8 @@ void rfbNewFramebuffer(rfbScreenInfoPtr screen, char *framebuffer,
   rfbBool format_changed = FALSE;
   rfbClientIteratorPtr iterator;
   rfbClientPtr cl;
+  extern rfbClientIteratorPtr
+    rfbGetClientIteratorWithClosed(rfbScreenInfoPtr rfbScreen);
 
   /* All framebuffer size fields in rfbScreenInfo are signed ints. */
   if (width <= 0 || height <= 0 || width > 65535 || height > 65535 ||
@@ -1134,8 +1136,10 @@ void rfbNewFramebuffer(rfbScreenInfoPtr screen, char *framebuffer,
   /* A scaled cache describes the old geometry and pixel format.  Move
      every client back to the primary screen before freeing any cache.
      rfbScalingSetup also takes sendMutex, so it cannot reuse a cache
-     while this transition is in progress. */
-  iterator = rfbGetClientIterator(screen);
+     while this transition is in progress.  Clients whose socket is
+     already closed count too: they keep their copy until
+     rfbClientConnectionGone() moves them off it. */
+  iterator = rfbGetClientIteratorWithClosed(screen);
   while ((cl = rfbClientIteratorNext(iterator))) {
     LOCK(cl->updateMutex);
     if (cl->scaledScreen != screen) {
