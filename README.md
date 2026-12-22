@@ -244,7 +244,7 @@ high latency or both.
 
 ### Tackling High Latency
 
-On a high-latency link, try asking for framebuffer updates continously, as
+On a high-latency link, try asking for framebuffer updates continuously, as
 RFB is client-pull per default, not server-push. One example implementation
 can be found [here](https://github.com/bk138/multivnc/blob/6251169ed11835ed709c0c191599937759856dda/src/VNCConn.cpp#L1112)
 and it definitely improves responsiveness.
