@@ -64,8 +64,8 @@ static void gettimeofday(struct timeval* tv,char* dummy)
 #define HEIGHT 480
 #define BPP      4
 
-/* 15 frames per second (if we can) */
-#define PICTURE_TIMEOUT (1.0/15.0)
+/* 60 frames per second (if we can) */
+#define PICTURE_TIMEOUT (1.0/60.0)
 
 
 /*
