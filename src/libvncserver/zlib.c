@@ -63,8 +63,7 @@ rfbSendOneRectEncodingZlib(rfbClientPtr cl,
     int maxRawSize;
     int maxCompSize;
 
-    maxRawSize = (cl->scaledScreen->width * cl->scaledScreen->height
-                  * (cl->format.bitsPerPixel / 8));
+    maxRawSize = w * h * (cl->format.bitsPerPixel / 8);
 
     if (!cl->beforeEncBuf || cl->beforeEncBufSize < maxRawSize) {
         if (cl->beforeEncBuf == NULL)
@@ -106,9 +105,9 @@ rfbSendOneRectEncodingZlib(rfbClientPtr cl,
 
     /*
      * zlib requires output buffer to be slightly larger than the input
-     * buffer, in the worst case.
+     * buffer, in the worst case. zlib-ng may need 9 bits per byte at level 1.
      */
-    maxCompSize = maxRawSize + (( maxRawSize + 99 ) / 100 ) + 12;
+    maxCompSize = maxRawSize + maxRawSize / 8 + 64;
 
     if (!cl->afterEncBuf || cl->afterEncBufSize < maxCompSize) {
         if (cl->afterEncBuf == NULL)
