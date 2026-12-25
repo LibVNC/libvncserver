@@ -66,6 +66,7 @@
 #include "tls.h"
 
 #define MAX_TEXTCHAT_SIZE 10485760 /* 10MB */
+#define MAX_CUT_TEXT_SIZE (1U << 20) /* 1 MiB */
 
 static void PrintPixelFormatForClient(rfbClient *client, rfbPixelFormat *format);
 
@@ -2060,10 +2061,12 @@ rfbClientProcessExtServerCutText(rfbClient* client, char *data, int len)
     return FALSE;
   }
   size = rfbClientSwap32IfLE(size);
-  if (size > (1 << 20)) {
-    rfbClientLogEx(client, "rfbClientProcessExtServerCutText. size too large\n");
+  if (size > MAX_CUT_TEXT_SIZE) {
+    /* The entire compressed message has already been read. */
+    rfbClientLogEx(client, "Ignoring oversized extended clipboard text (%u bytes > 1 MiB)\n",
+                   (unsigned int)size);
     inflateEnd(&stream);
-    return FALSE;
+    return TRUE;
   }
 
   unsigned char *buf = malloc(size);
@@ -2678,24 +2681,35 @@ HandleRFBServerMessage(rfbClient* client)
   {
     char *buffer;
 #ifdef LIBVNCSERVER_HAVE_LIBZ
-    int32_t ilen; /* also as a flag, if ilen < 0, it is ext clipboard text */
+    rfbBool extended;
 #endif
 
     if (!ReadFromRFBServer(client, ((char *)&msg) + 1,
 			   sz_rfbServerCutTextMsg - 1))
       return FALSE;
 
-#ifdef LIBVNCSERVER_HAVE_LIBZ
-    ilen = rfbClientSwap32IfLE(msg.sct.length);
-    msg.sct.length = ilen < 0 ? -ilen : ilen;
-#else
     msg.sct.length = rfbClientSwap32IfLE(msg.sct.length);
+#ifdef LIBVNCSERVER_HAVE_LIBZ
+    /* Extended Clipboard lengths are negative. Negate in unsigned arithmetic
+     * to handle 0x80000000 as well. */
+    extended = (msg.sct.length & 0x80000000U) != 0;
+    if (extended)
+      msg.sct.length = 0U - msg.sct.length;
 #endif
 
-    if (msg.sct.length > 1<<20) {
-	    rfbClientErrEx(client, "Ignoring too big cut text length sent by server: %u B > 1 MB\n", (unsigned int)msg.sct.length);
-	    return FALSE;
-    }  
+    if (msg.sct.length > MAX_CUT_TEXT_SIZE) {
+      uint32_t remaining = msg.sct.length;
+      rfbClientLogEx(client, "Ignoring oversized ServerCutText (%u bytes > 1 MiB)\n",
+                     (unsigned int)remaining);
+      /* Consume exactly this payload so the next message stays aligned. */
+      while (remaining > 0) {
+        unsigned int chunk = remaining < RFB_BUFFER_SIZE ? remaining : RFB_BUFFER_SIZE;
+        if (!ReadFromRFBServer(client, client->buffer, chunk))
+          return FALSE;
+        remaining -= chunk;
+      }
+      break;
+    }
 
     buffer = malloc(msg.sct.length+1);
 
@@ -2707,17 +2721,14 @@ HandleRFBServerMessage(rfbClient* client)
     buffer[msg.sct.length] = 0;
 
 #ifdef LIBVNCSERVER_HAVE_LIBZ
-    if (ilen < 0 && client->GotXCutTextUTF8) {
-      if (!rfbClientProcessExtServerCutText(client, buffer, -ilen)) {
-        free(buffer);
-        return FALSE;
-      }
-    } else if (client->GotXCutText)
-      client->GotXCutText(client, buffer, msg.sct.length);
-#else
+    if (extended && client->GotXCutTextUTF8) {
+      rfbBool result = rfbClientProcessExtServerCutText(client, buffer, msg.sct.length);
+      free(buffer);
+      return result;
+    }
+#endif
     if (client->GotXCutText)
       client->GotXCutText(client, buffer, msg.sct.length);
-#endif
 
     free(buffer);
 
