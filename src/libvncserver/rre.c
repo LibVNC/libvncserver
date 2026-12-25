@@ -26,6 +26,7 @@
  *  USA.
  */
 
+#include <limits.h>
 #include <rfb/rfb.h>
 
 /*
@@ -59,8 +60,18 @@ rfbSendRectEncodingRRE(rfbClientPtr cl,
     char *fbptr = (cl->scaledScreen->frameBuffer + (cl->scaledScreen->paddedWidthInBytes * y)
                    + (x * (cl->scaledScreen->bitsPerPixel / 8)));
 
-    int maxRawSize = (cl->scaledScreen->width * cl->scaledScreen->height
-                      * (cl->format.bitsPerPixel / 8));
+    int maxRawSize;
+
+    /* The sizes are int, and the copy loop below counts up to
+     * UPDATE_BUF_SIZE - 1 past them. Raw can't send such a rectangle either. */
+    if ((uint64_t)w * h * (cl->format.bitsPerPixel / 8) > INT_MAX - (UPDATE_BUF_SIZE - 1)) {
+        rfbErr("rfbSendRectEncodingRRE: rectangle %dx%d is too large\n", w, h);
+        rfbCloseClient(cl);
+        return FALSE;
+    }
+
+    /* with room for the background pixel, which is always sent */
+    maxRawSize = (w * h + 1) * (cl->format.bitsPerPixel / 8);
 
     if (!cl->beforeEncBuf || cl->beforeEncBufSize < maxRawSize) {
         if (cl->beforeEncBuf == NULL)
@@ -91,6 +102,9 @@ rfbSendRectEncodingRRE(rfbClientPtr cl,
         rfbLog("rfbSendRectEncodingRRE: failed to allocate memory\n");
         return FALSE;
     }
+
+    /* the background if there is nothing to translate */
+    memset(cl->beforeEncBuf, 0, cl->format.bitsPerPixel / 8);
 
     (*cl->translateFn)(cl->translateLookupTable,
 		       &(cl->screen->serverFormat),
