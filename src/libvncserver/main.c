@@ -1239,8 +1239,7 @@ void rfbScreenCleanup(rfbScreenInfoPtr screen)
   FREE_SCREEN_MEMBER(underCursorBuffer);
   TINI_MUTEX(screen->cursorMutex);
 
-  if(screen->cursor != &myCursor)
-      rfbFreeCursor(screen->cursor);
+  rfbFreeCursor(screen->cursor);
 
   /* free all 'scaled' versions of this screen */
   while (screen->scaledScreenNext!=NULL)
