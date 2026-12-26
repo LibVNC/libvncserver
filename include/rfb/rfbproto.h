@@ -460,6 +460,11 @@ typedef struct {
 #define rfbEncodingZRLE 16
 #define rfbEncodingZYWRLE 17
 
+/* Open H.264 encoding, as implemented by the TigerVNC and noVNC viewers */
+#define rfbEncodingOpenH264 50
+#define rfbOpenH264FlagResetContext 0x1     /* reset the context of this rectangle */
+#define rfbOpenH264FlagResetAllContexts 0x2 /* reset the contexts of all rectangles */
+
 #define rfbEncodingH264               0x48323634
 
 /* Cache & XOR-Zlib - rdv@2002 */
