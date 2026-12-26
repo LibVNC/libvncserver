@@ -677,6 +677,10 @@ rfbClientConnectionGone(rfbClientPtr cl)
 
     rfbFreeUltraData(cl);
 
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+    rfbClientH264ReleaseEncoder(cl);
+#endif
+
     /* free buffers holding pixel data before and after encoding */
     free(cl->beforeEncBuf);
     free(cl->afterEncBuf);
@@ -1151,8 +1155,16 @@ rfbSendSupportedEncodings(rfbClientPtr cl)
 #ifdef LIBVNCSERVER_HAVE_LIBZ
     rfbEncodingExtendedClipboard,
 #endif
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+        rfbEncodingOpenH264, /* Keep last: omitted when unavailable. */
+#endif
     };
     uint32_t nEncodings = sizeof(supported) / sizeof(supported[0]), i;
+
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+    if (!rfbH264EncoderAvailable(cl->scaledScreen))
+        nEncodings--;
+#endif
 
     /* think rfbSetEncodingsMsg */
 
@@ -2461,6 +2473,20 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
 
 
                 break;
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+	    case rfbEncodingOpenH264:
+		if (cl->preferredEncoding == -1) {
+		    LOCK(cl->sendMutex);
+		    if (rfbH264EncoderAvailable(cl->scaledScreen)) {
+			cl->preferredEncoding = enc;
+			LOCK(cl->updateMutex);
+			cl->h264ForceKeyframe = TRUE;
+			UNLOCK(cl->updateMutex);
+		    }
+		    UNLOCK(cl->sendMutex);
+		}
+		break;
+#endif
 	    case rfbEncodingXCursor:
 		if(!cl->screen->dontConvertRichCursorToXCursor) {
 		    rfbLog("Enabling X-style cursor updates for client %s\n",
@@ -2652,7 +2678,7 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
 
 
         if (cl->preferredEncoding == -1) {
-            if (lastPreferredEncoding==-1) {
+            if (lastPreferredEncoding==-1 || lastPreferredEncoding==rfbEncodingOpenH264) {
                 cl->preferredEncoding = rfbEncodingRaw;
                 rfbLog("Defaulting to %s encoding for client %s\n", encodingName(cl->preferredEncoding,encBuf,sizeof(encBuf)),cl->host);
             }
@@ -2733,6 +2759,9 @@ rfbProcessClientNormalMessage(rfbClientPtr cl)
        if (!msg.fur.incremental) {
 	    sraRgnOr(cl->modifiedRegion,tmpRegion);
 	    sraRgnSubtract(cl->copyRegion,tmpRegion);
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+            cl->h264ForceKeyframe = TRUE;
+#endif
             if (cl->useExtDesktopSize)
                 cl->newFBSizePending = TRUE;
        }
@@ -3207,6 +3236,9 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
     sraRectangleIterator* i=NULL;
     sraRect rect;
     int nUpdateRegionRects;
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+    rfbBool h264Ready = FALSE;
+#endif
     rfbFramebufferUpdateMsg *fu = (rfbFramebufferUpdateMsg *)cl->updateBuf;
     sraRegionPtr updateRegion,updateCopyRegion,tmpRegion;
     int dx, dy;
@@ -3337,7 +3369,8 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
      */
 
     updateRegion = sraRgnCreateRgn(givenUpdateRegion);
-    if(cl->screen->progressiveSliceHeight>0) {
+    /* Slicing a full H.264 frame would leave transmitted damage pending. */
+    if (cl->screen->progressiveSliceHeight > 0 && cl->preferredEncoding != rfbEncodingOpenH264) {
 	    int height=cl->screen->progressiveSliceHeight,
 	    	y=cl->progressiveSliceY;
 	    sraRegionPtr bbox=sraRgnBBox(updateRegion);
@@ -3426,6 +3459,18 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
       }
       rfbShowCursor(cl);
     }
+
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+    /* Keep the original damage for Raw fallback (RFC 6143, section 7.5.2). */
+    if (cl->preferredEncoding == rfbEncodingOpenH264 &&
+        (!sraRgnEmpty(updateRegion) || !sraRgnEmpty(updateCopyRegion)) &&
+        rfbH264PrepareUpdate(cl)) {
+        h264Ready = TRUE;
+        sraRgnDestroy(updateRegion);
+        updateRegion = sraRgnCreateRect(0, 0, cl->screen->width, cl->screen->height);
+        sraRgnMakeEmpty(updateCopyRegion);
+    }
+#endif
 
     /*
      * Now send the update.
@@ -3607,6 +3652,15 @@ rfbSendFramebufferUpdate(rfbClientPtr cl,
             rfbScaledCorrection(cl->screen, cl->scaledScreen, &x, &y, &w, &h, "rfbSendFramebufferUpdate");
 
         switch (cl->preferredEncoding) {
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+        case rfbEncodingOpenH264:
+            if (h264Ready) {
+                if (!rfbSendRectEncodingH264(cl, x, y, w, h))
+                    goto updateFailed;
+                break;
+            }
+#endif
+            /* Fall through */
 	case -1:
         case rfbEncodingRaw:
             if (!rfbSendRectEncodingRaw(cl, x, y, w, h))

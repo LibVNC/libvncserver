@@ -65,6 +65,7 @@ option(WITH_ZLIB "Search for the zlib compression library to support additional 
 option(WITH_LZO "Search for the LZO compression library to omit internal miniLZO implementation" ON)
 option(WITH_JPEG "Search for the libjpeg compression library to support additional encodings" ON)
 option(WITH_PNG "Search for the PNG compression library to support additional encodings" ON)
+option(WITH_FFMPEG "Search for FFMPEG to support H.264 encoding and build an example VNC to MPEG encoder" ON)
 option(WITH_SDL "Search for the Simple Direct Media Layer library to build an example SDL vnc client" ON)
 option(WITH_GTK "Search for the GTK library to build an example GTK vnc client" ON)
 option(WITH_LIBSSHTUNNEL "Search for libsshtunnel to build an example ssh-tunneled client" ON)
@@ -74,7 +75,6 @@ option(WITH_GNUTLS "Search for the GnuTLS secure communications library to suppo
 option(WITH_OPENSSL "Search for the OpenSSL cryptography library to support TLS and use as crypto backend" ON)
 option(WITH_SYSTEMD "Search for libsystemd to build with systemd socket activation support" ON)
 option(WITH_GCRYPT "Search for Libgcrypt to use as crypto backend" ON)
-option(WITH_FFMPEG "Search for FFMPEG to build an example VNC to MPEG encoder" ON)
 option(WITH_TIGHTVNC_FILETRANSFER "Enable filetransfer if there is pthreads support" ON)
 option(WITH_24BPP "Allow 24 bpp" ON)
 option(WITH_IPv6 "Enable IPv6 Support" ON)
@@ -176,7 +176,7 @@ if(WITH_GCRYPT)
 endif(WITH_GCRYPT)
 
 if(WITH_FFMPEG)
-  find_package(FFMPEG 3.1.0 COMPONENTS avformat avcodec avutil swscale)
+  find_package(FFMPEG 3.1.0 COMPONENTS avcodec avutil swscale OPTIONAL_COMPONENTS avformat)
 endif(WITH_FFMPEG)
 
 
@@ -257,6 +257,16 @@ if(PNG_FOUND)
 else()
   unset(PNG_LIBRARIES) # would otherwise contain -NOTFOUND, confusing target_link_libraries()
 endif(PNG_FOUND)
+if(FFMPEG_FOUND)
+  # Unlike vnc2mpg, the libraries rely on automatic codec registration.
+  if(FFMPEG_VERSION VERSION_GREATER_EQUAL 4.0)
+    set(LIBVNCSERVER_HAVE_LIBAVCODEC 1)
+    set(H264_LIBRARIES ${FFMPEG_avcodec_LIBRARIES} ${FFMPEG_swscale_LIBRARIES} ${FFMPEG_avutil_LIBRARIES})
+  endif()
+else()
+  unset(FFMPEG_LIBRARIES) # would otherwise contain -NOTFOUND, confusing target_link_libraries()
+  unset(FFMPEG_INCLUDE_DIRS)
+endif()
 if(NOT OPENSSL_FOUND)
     unset(OPENSSL_LIBRARIES) # would otherwise contain -NOTFOUND, confusing target_link_libraries()
 endif()
@@ -516,6 +526,16 @@ if(PNG_FOUND)
   list(APPEND LIBVNCSERVER_REQUIRES_PRIVATE libpng)
 endif(PNG_FOUND)
 
+if(LIBVNCSERVER_HAVE_LIBAVCODEC)
+  include_directories(${FFMPEG_INCLUDE_DIRS})
+  list(APPEND LIBVNCCLIENT_REQUIRES_PRIVATE libavcodec libavutil libswscale)
+  list(APPEND LIBVNCSERVER_REQUIRES_PRIVATE libavcodec libavutil libswscale)
+  set(LIBVNCSERVER_SOURCES
+    ${LIBVNCSERVER_SOURCES}
+    ${LIBVNCSERVER_DIR}/h264.c
+  )
+endif()
+
 set(LIBVNCSERVER_SOURCES
     ${LIBVNCSERVER_SOURCES}
     ${TIGHT_C}
@@ -556,6 +576,7 @@ if(WITH_LIBVNCCLIENT)
                         ${ZLIB_LIBRARIES}
                         ${LZO_LIBRARIES}
                         ${JPEG_LIBRARIES}
+                        ${H264_LIBRARIES}
                         ${CRYPTO_LIBRARIES}
                         ${GNUTLS_LIBRARIES}
                         ${OPENSSL_LIBRARIES}
@@ -570,6 +591,7 @@ if(WITH_LIBVNCSERVER)
                         ${LZO_LIBRARIES}
                         ${JPEG_LIBRARIES}
                         ${PNG_LIBRARIES}
+                        ${H264_LIBRARIES}
                         ${CRYPTO_LIBRARIES}
                         ${GNUTLS_LIBRARIES}
                         ${OPENSSL_LIBRARIES}
@@ -668,13 +690,13 @@ if(WITH_LIBSSHTUNNEL AND LIBSSHTUNNEL_LIBRARY AND LIBSSHTUNNEL_INCLUDE_DIR)
   )
 endif()
 
-if(FFMPEG_FOUND)
+if(FFMPEG_FOUND AND FFMPEG_avformat_FOUND)
   include_directories(${FFMPEG_INCLUDE_DIRS})
   set(LIBVNCCLIENT_EXAMPLES
     ${LIBVNCCLIENT_EXAMPLES}
     vnc2mpg
   )
-endif(FFMPEG_FOUND)
+endif()
 
 if(WITH_EXAMPLES)
   if(WITH_LIBVNCSERVER)
@@ -691,7 +713,10 @@ if(WITH_EXAMPLES)
       add_executable(client_examples_${e} ${LIBVNCCLIEXAMPLE_DIR}/${e}.c ${LIBVNCCLIEXAMPLE_DIR}/${${e}_EXTRA_SOURCES} )
       set_target_properties(client_examples_${e} PROPERTIES OUTPUT_NAME ${e})
       set_target_properties(client_examples_${e} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/examples/client)
-      target_link_libraries(client_examples_${e} vncclient ${CMAKE_THREAD_LIBS_INIT} ${SDL3_LIBRARIES} ${GTK2_LIBRARIES} ${FFMPEG_LIBRARIES} ${LIBSSHTUNNEL_LIBRARY})
+      target_link_libraries(client_examples_${e} vncclient ${CMAKE_THREAD_LIBS_INIT} ${SDL3_LIBRARIES} ${GTK2_LIBRARIES} ${LIBSSHTUNNEL_LIBRARY})
+      if(e STREQUAL "vnc2mpg")
+        target_link_libraries(client_examples_vnc2mpg ${FFMPEG_LIBRARIES})
+      endif()
       if(EMSCRIPTEN AND ${e} STREQUAL "SDLvncviewer")
         # refresh the html shell on every build
         add_custom_command(TARGET client_examples_${e} POST_BUILD
@@ -768,6 +793,15 @@ foreach(t ${SIMPLETESTS})
   set_target_properties(test_${t} PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test)
   target_link_libraries(test_${t} ${LIBVNCSERVER_LIBRARIES} ${ADDITIONAL_TEST_LIBS})
 endforeach(t ${SIMPLETESTS})
+
+if(LIBVNCSERVER_HAVE_LIBAVCODEC AND WITH_LIBVNCSERVER AND WITH_LIBVNCCLIENT)
+  add_executable(test_h264 ${TESTS_DIR}/h264.c)
+  set_target_properties(test_h264 PROPERTIES OUTPUT_NAME h264)
+  set_target_properties(test_h264 PROPERTIES RUNTIME_OUTPUT_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR}/test)
+  target_link_libraries(test_h264 vncserver vncclient ${H264_LIBRARIES} ${CMAKE_THREAD_LIBS_INIT})
+  add_test(NAME h264 COMMAND test_h264)
+  set_tests_properties(h264 PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 
 if(LIBVNCSERVER_WITH_WEBSOCKETS AND WITH_LIBVNCSERVER)
   add_executable(test_wstest

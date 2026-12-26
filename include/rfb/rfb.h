@@ -66,6 +66,10 @@ typedef UINT32 in_addr_t;
 
 #include <rfb/threading.h>
 
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+struct rfbH264EncoderContext;
+#endif
+
 /* if you use pthreads, but don't define LIBVNCSERVER_HAVE_LIBPTHREAD, the structs
    get all mixed up. So this gives a linker error reminding you to compile
    the library and your application (at least the parts including rfb.h)
@@ -746,6 +750,14 @@ typedef struct _rfbClientRec {
 #endif
     /** set once rfbCloseClient() starts closing this client */
     rfbBool closeStarted;
+
+#ifdef LIBVNCSERVER_HAVE_LIBAVCODEC
+    struct rfbH264EncoderContext *h264ContextsHead;
+    struct rfbH264EncoderContext *h264ContextsTail;
+    unsigned int h264ContextCount;
+    rfbBool h264ForceKeyframe;
+    rfbBool h264NeedsResetAll;
+#endif
 } rfbClientRec, *rfbClientPtr;
 
 /**
