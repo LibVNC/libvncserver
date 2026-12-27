@@ -402,7 +402,7 @@ static void
 FilterCopyBPP (rfbClient* client, int srcx, int srcy, int numRows)
 {
   CARDBPP *dst =
-    (CARDBPP *)&client->frameBuffer[(srcy * client->width + srcx) * BPP / 8];
+    (CARDBPP *)&client->frameBuffer[((size_t)srcy * client->width + srcx) * (BPP / 8)];
   int y;
 
 #if BPP == 32
@@ -447,7 +447,7 @@ static void
 FilterGradient24 (rfbClient* client, int srcx, int srcy, int numRows)
 {
   CARDBPP *dst =
-    (CARDBPP *)&client->frameBuffer[(srcy * client->width + srcx) * BPP / 8];
+    (CARDBPP *)&client->frameBuffer[((size_t)srcy * client->width + srcx) * (BPP / 8)];
   int x, y, c;
   uint8_t thisRow[TIGHT_GRADIENT_MAX_WIDTH*3];
   uint8_t pix[3];
@@ -488,7 +488,7 @@ static void
 FilterGradientBPP (rfbClient* client, int srcx, int srcy, int numRows)
 {
   CARDBPP *dst =
-    (CARDBPP *)&client->frameBuffer[(srcy * client->width + srcx) * BPP / 8];
+    (CARDBPP *)&client->frameBuffer[((size_t)srcy * client->width + srcx) * (BPP / 8)];
   int x, y, c;
   CARDBPP *src = (CARDBPP *)client->buffer;
   uint16_t *thatRow = (uint16_t *)client->tightPrevRow;
@@ -583,7 +583,7 @@ FilterPaletteBPP (rfbClient* client, int srcx, int srcy, int numRows)
 {
   int x, y, b, w;
   CARDBPP *dst =
-    (CARDBPP *)&client->frameBuffer[(srcy * client->width + srcx) * BPP / 8];
+    (CARDBPP *)&client->frameBuffer[((size_t)srcy * client->width + srcx) * (BPP / 8)];
   uint8_t *src = (uint8_t *)client->buffer;
   CARDBPP *palette = (CARDBPP *)client->tightPalette;
 
