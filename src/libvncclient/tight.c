@@ -276,6 +276,12 @@ HandleTightBPP (rfbClient* client, int rx, int ry, int rw, int rh)
 	rfbClientErrEx(client, "Received uncompressed byte count exceeds our buffer size.\n");
 	return FALSE;
     }
+    /* filterFn() consumes rh * rowSize bytes of client->buffer; the declared
+       length has to be exactly that. */
+    if ((int64_t)rh * rowSize != compressedLen) {
+	rfbClientErrEx(client, "Received uncompressed byte count does not match the rectangle size.\n");
+	return FALSE;
+    }
 
     if (!ReadFromRFBServer(client, (char*)client->buffer, compressedLen))
       return FALSE;
