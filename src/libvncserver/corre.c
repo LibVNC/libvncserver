@@ -93,8 +93,8 @@ rfbSendSmallRectEncodingCoRRE(rfbClientPtr cl,
     char *fbptr = (cl->scaledScreen->frameBuffer + (cl->scaledScreen->paddedWidthInBytes * y)
                    + (x * (cl->scaledScreen->bitsPerPixel / 8)));
 
-    int maxRawSize = (cl->scaledScreen->width * cl->scaledScreen->height
-                      * (cl->format.bitsPerPixel / 8));
+    /* with room for the background pixel, which is always sent */
+    int maxRawSize = (w * h + 1) * (cl->format.bitsPerPixel / 8);
 
     if (!cl->beforeEncBuf || cl->beforeEncBufSize < maxRawSize) {
         if (cl->beforeEncBuf == NULL)
@@ -125,6 +125,9 @@ rfbSendSmallRectEncodingCoRRE(rfbClientPtr cl,
         rfbLog("rfbSendSmallRectEncodingCoRRE: failed to allocate memory\n");
         return FALSE;
     }
+
+    /* the background if there is nothing to translate */
+    memset(cl->beforeEncBuf, 0, cl->format.bitsPerPixel / 8);
 
     (*cl->translateFn)(cl->translateLookupTable,&(cl->screen->serverFormat),
                        &cl->format, fbptr, cl->beforeEncBuf,
