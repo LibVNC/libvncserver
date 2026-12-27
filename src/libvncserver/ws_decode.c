@@ -281,6 +281,27 @@ hybiReadHeader(ws_ctx_t *wsctx, int *sockRet, int *nPayload)
     goto err_cleanup_state;
   }
 
+  /* RFC 6455, 5.5: control frames carry at most 125 payload bytes.
+   * RFC 6455, 5.2: an unknown opcode fails the connection.  Without these
+   * checks, a frame that is neither text nor binary and that is larger than
+   * codeBufDecode is never drained: hybiReadAndDecode() fills the buffer,
+   * returns EAGAIN with zero bytes left to read, and the caller spins. */
+  if (isControlFrame(wsctx)) {
+    if (wsctx->header.payloadLen > 125 ||
+        (wsctx->header.opcode != WS_OPCODE_CLOSE &&
+         wsctx->header.opcode != WS_OPCODE_PING &&
+         wsctx->header.opcode != WS_OPCODE_PONG)) {
+      rfbErr("%s: invalid control frame; opcode=%d payloadLen=%llu\n", __func__, (int)wsctx->header.opcode, (unsigned long long)wsctx->header.payloadLen);
+      errno = EPROTO;
+      goto err_cleanup_state;
+    }
+  } else if (wsctx->header.opcode != WS_OPCODE_TEXT_FRAME &&
+             wsctx->header.opcode != WS_OPCODE_BINARY_FRAME) {
+    rfbErr("%s: unsupported opcode %d\n", __func__, (int)wsctx->header.opcode);
+    errno = EPROTO;
+    goto err_cleanup_state;
+  }
+
   /* update write position for next bytes */
   wsctx->writePos = wsctx->codeBufDecode + wsctx->header.nRead;
 
