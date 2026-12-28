@@ -376,7 +376,7 @@ static int HandleZRLETile(rfbClient* client,
 		}
 		else if( type >= 130 ) /* palette RLE */
 		{
-			CARDBPP palette[128];
+			CARDBPP palette[128] = {0};
 			int i,j;
 
 			if(2+(type-128)*REALBPP/8>buffer_length)
@@ -392,7 +392,7 @@ static int HandleZRLETile(rfbClient* client,
 				/* read color */
 				if(buffer>=buffer_end)
 					return -10;
-				color = palette[(*buffer)&0x7f];
+				if(((*buffer)&0x7f) >= type-128) return -12; color = palette[(*buffer)&0x7f];
 				length=1;
 				if(*buffer&0x80) {
 					if(buffer+1>=buffer_end)
