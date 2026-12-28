@@ -101,7 +101,7 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
         for (j = y * client->width; j < (y + h) * client->width;
              j += client->width)
           for (i = x; i < x + w; i++, buffer += REALBPP / 8)
-            if((((*buffer) >> shift) & mask) >= palette_size) return FALSE; ((CARDBPP *)client->frameBuffer)[j + i] = UncompressCPixel(buffer);
+            ((CARDBPP *)client->frameBuffer)[j + i] = UncompressCPixel(buffer);
 #else
         client->GotBitmap(client, buffer, x, y, w, h);
 #endif
