@@ -62,8 +62,7 @@ HandleZlibBPP (rfbClient* client, int rx, int ry, int rw, int rh)
   if (!ReadFromRFBServer(client, (char *)&hdr, sz_rfbZlibHeader))
     return FALSE;
 
-  remaining = rfbClientSwap32IfLE(hdr.nBytes); if (remaining <= 0) { rfbClientErr("HandleZlibBPP: invalid zlib rectangle length
-"); return FALSE; }
+  remaining = rfbClientSwap32IfLE(hdr.nBytes); if (remaining <= 0) { rfbClientErr("HandleZlibBPP: invalid zlib rectangle length"); return FALSE; }
 
   /* Need to initialize the decompressor state. */
   client->decompStream.next_in   = ( Bytef * )client->buffer;
