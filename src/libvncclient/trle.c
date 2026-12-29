@@ -55,8 +55,8 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
   uint8_t type, last_type = 0;
   int min_buffer_size = 16 * 16 * (REALBPP / 8) * 2;
   uint8_t *buffer;
-  CARDBPP palette[128];
-  int bpp = 0, mask = 0, divider = 0;
+  CARDBPP palette[128] = {0};
+  int bpp = 0, mask = 0, divider = 0, palette_size = 0;
   CARDBPP color = 0;
 
   /* First make sure we have a large enough raw buffer to hold the
@@ -149,7 +149,7 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
             for (j = y * client->width; j < (y + h) * client->width;
                  j += client->width) {
               for (i = x, shift = 8 - bpp; i < x + w; i++) {
-                ((CARDBPP *)client->frameBuffer)[j + i] =
+                if((((*buffer) >> shift) & mask) >= palette_size) return FALSE; ((CARDBPP *)client->frameBuffer)[j + i] =
                     palette[((*buffer) >> shift) & mask];
                 shift -= bpp;
                 if (shift < 0) {
@@ -223,7 +223,7 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
           /* read color */
           if (!ReadFromRFBServer(client, (char *)buffer, 1))
             return FALSE;
-          color = palette[(*buffer) & 0x7f];
+          if(((*buffer) & 0x7f) >= palette_size) return FALSE; color = palette[(*buffer) & 0x7f];
           length = 1;
           if (*buffer & 0x80) {
             if (!ReadFromRFBServer(client, (char *)buffer + 1, 1))
@@ -272,7 +272,7 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
             return FALSE;
 
           /* read palette */
-          for (i = 0; i < type; i++, buffer += REALBPP / 8)
+          palette_size = type; for (i = 0; i < type; i++, buffer += REALBPP / 8)
             palette[i] = UncompressCPixel(buffer);
 
           last_type = type;
@@ -284,7 +284,7 @@ static rfbBool HandleTRLE(rfbClient *client, int rx, int ry, int rw, int rh) {
             return FALSE;
 
           /* read palette */
-          for (i = 0; i < type - 128; i++, buffer += REALBPP / 8)
+          palette_size = type - 128; for (i = 0; i < type - 128; i++, buffer += REALBPP / 8)
             palette[i] = UncompressCPixel(buffer);
 
           last_type = type;

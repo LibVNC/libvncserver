@@ -554,7 +554,7 @@ InitFilterPaletteBPP (rfbClient* client, int rw, int rh)
   if (!ReadFromRFBServer(client, (char*)&numColors, 1))
     return 0;
 
-  client->rectColors = (int)numColors;
+  memset(client->tightPalette, 0, sizeof(client->tightPalette)); client->rectColors = (int)numColors;
   if (++client->rectColors < 2)
     return 0;
 
@@ -601,7 +601,7 @@ FilterPaletteBPP (rfbClient* client, int srcx, int srcy, int numRows)
   } else {
     for (y = 0; y < numRows; y++)
       for (x = 0; x < client->rectWidth; x++)
-	dst[y*client->width+x] = palette[(int)src[y*client->rectWidth+x]];
+	dst[y*client->width+x] = palette[(int)src[y*client->rectWidth+x] < client->rectColors ? (int)src[y*client->rectWidth+x] : 0];
   }
 }
 
