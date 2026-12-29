@@ -62,7 +62,7 @@ HandleZlibBPP (rfbClient* client, int rx, int ry, int rw, int rh)
   if (!ReadFromRFBServer(client, (char *)&hdr, sz_rfbZlibHeader))
     return FALSE;
 
-  remaining = rfbClientSwap32IfLE(hdr.nBytes);
+  remaining = rfbClientSwap32IfLE(hdr.nBytes); if (remaining <= 0) { rfbClientErr("HandleZlibBPP: invalid zlib rectangle length"); return FALSE; }
 
   /* Need to initialize the decompressor state. */
   client->decompStream.next_in   = ( Bytef * )client->buffer;
@@ -142,7 +142,7 @@ HandleZlibBPP (rfbClient* client, int rx, int ry, int rw, int rh)
   if ( inflateResult == Z_OK ) {
 
     /* Put the uncompressed contents of the update on the screen. */
-    client->GotBitmap(client, (uint8_t *)client->raw_buffer, rx, ry, rw, rh);
+    if (client->decompStream.avail_out != (uInt)(client->raw_buffer_size - ((rw * rh) * (BPP / 8)))) { rfbClientErr("HandleZlibBPP: truncated zlib rectangle"); return FALSE; } client->GotBitmap(client, (uint8_t *)client->raw_buffer, rx, ry, rw, rh);
   }
   else {
 
