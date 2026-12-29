@@ -278,6 +278,31 @@ rfbSetTranslateFunction(rfbClientPtr cl)
         return FALSE;
     }
 
+    /* The remaining pixel format fields are client-controlled too.
+     * Encoders and the single-table translation shift colour maxima by
+     * the client-supplied shifts (e.g. ZRLE's redMax << redShift and
+     * tableinittctemplate.c's outRed << out->redShift), so a shift of
+     * 32 or more, or a maximum that does not fit in bitsPerPixel at
+     * that shift, is undefined behaviour. Reject inconsistent formats
+     * here, where bitsPerPixel is already validated. */
+    if (cl->format.trueColour &&
+        (cl->format.depth > cl->format.bitsPerPixel ||
+         cl->format.redMax == 0 || cl->format.greenMax == 0 ||
+         cl->format.blueMax == 0 ||
+         cl->format.redShift >= cl->format.bitsPerPixel ||
+         cl->format.greenShift >= cl->format.bitsPerPixel ||
+         cl->format.blueShift >= cl->format.bitsPerPixel ||
+         ((uint64_t)cl->format.redMax << cl->format.redShift) >>
+                 cl->format.bitsPerPixel != 0 ||
+         ((uint64_t)cl->format.greenMax << cl->format.greenShift) >>
+                 cl->format.bitsPerPixel != 0 ||
+         ((uint64_t)cl->format.blueMax << cl->format.blueShift) >>
+                 cl->format.bitsPerPixel != 0)) {
+        rfbErr("rfbSetTranslateFunction: inconsistent client pixel format\n");
+        rfbCloseClient(cl);
+        return FALSE;
+    }
+
     if (!cl->format.trueColour && (cl->format.bitsPerPixel != 8)) {
         rfbErr("rfbSetTranslateFunction: client has colour map "
                 "but %d-bit - can only cope with 8-bit colour maps\n",
