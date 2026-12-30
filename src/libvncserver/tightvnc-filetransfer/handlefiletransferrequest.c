@@ -225,6 +225,29 @@ FreeHomeDir(char *homedir)
  ******************************************************************************/
  
 /*
+ * The path a client sends is relative to ftproot, so a ".." component in it
+ * resolves outside the root once ConvertPath() has prepended ftproot. Both '/'
+ * and '\' separate components here, as the console sends Windows style paths.
+ */
+static rfbBool
+PathHasDotDot(const char* path)
+{
+	const char* p;
+
+	for(p = path; *p != '\0'; p++) {
+		if((p[0] != '.') || (p[1] != '.'))
+			continue;
+		if((p != path) && (p[-1] != '/') && (p[-1] != '\\'))
+			continue;
+		if((p[2] == '\0') || (p[2] == '/') || (p[2] == '\\'))
+			return TRUE;
+	}
+
+	return FALSE;
+}
+
+
+/*
  * When the console sends the File Transfer Request, it sends the file path with
  * ftproot as "/". So on Agent, to get the absolute file path we need to prepend
  * the ftproot to it.
@@ -241,6 +264,13 @@ ConvertPath(char* path)
 
 		rfbLog("File [%s]: Method [%s]: cannot create path for file transfer\n",
 				__FILE__, __FUNCTION__);
+		return NULL;
+	}
+
+	if(PathHasDotDot(path)) {
+
+		rfbLog("File [%s]: Method [%s]: rejecting path that leaves ftproot: %s\n",
+				__FILE__, __FUNCTION__, path);
 		return NULL;
 	}
 
