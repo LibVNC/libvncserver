@@ -34,6 +34,7 @@ int SetFtpRoot(char* path);
 void EnableFileTransfer(rfbBool enable);
 rfbBool IsFileTransferEnabled();
 char* GetFtpRoot();
+char* ConvertPath(char* path);
 
 void HandleFileListRequest(rfbClientPtr cl, rfbTightClientRec* data);
 void HandleFileDownloadRequest(rfbClientPtr cl, rfbTightClientRec* data);
