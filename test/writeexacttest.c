@@ -9,7 +9,6 @@
 #include <string.h>
 #include <rfb/rfb.h>
 
-#if defined(LIBVNCSERVER_HAVE_LIBPTHREAD) || defined(LIBVNCSERVER_HAVE_WIN32THREADS)
 int main(void)
 {
 	struct _rfbClientRec cl;
@@ -37,9 +36,3 @@ int main(void)
 	TINI_MUTEX(cl.outputMutex);
 	return 0;
 }
-#else
-int main(void)
-{
-	return 77;
-}
-#endif
