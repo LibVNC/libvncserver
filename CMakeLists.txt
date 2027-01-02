@@ -771,6 +771,12 @@ if(WITH_LIBVNCSERVER)
   )
 endif(WITH_LIBVNCSERVER)
 
+if(WITH_LIBVNCSERVER AND WITH_THREADS)
+  list(APPEND SIMPLETESTS
+    writeexacttest
+  )
+endif()
+
 if(WITH_LIBVNCCLIENT)
   list(APPEND SIMPLETESTS
     clientsockopstest
@@ -816,6 +822,10 @@ endif(LIBVNCSERVER_WITH_WEBSOCKETS AND WITH_LIBVNCSERVER)
 if(WITH_LIBVNCSERVER)
   add_test(NAME cargs COMMAND test_cargstest)
 endif(WITH_LIBVNCSERVER)
+if(WITH_LIBVNCSERVER AND WITH_THREADS)
+  add_test(NAME writeexact COMMAND test_writeexacttest)
+  set_tests_properties(writeexact PROPERTIES SKIP_RETURN_CODE 77)
+endif()
 if(WITH_LIBVNCCLIENT)
   add_test(NAME clientsockops COMMAND test_clientsockopstest)
   add_test(NAME client_cuttext COMMAND test_client_cuttext_test)
